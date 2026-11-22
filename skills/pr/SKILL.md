@@ -2,7 +2,8 @@
 name: pr
 description: >
   Create a well-structured GitHub pull request that gives the reviewer full context: what
-  issue is being addressed, what problem it solves, what changed, why, and how to verify.
+  issue is being addressed, what problem it solves, what changed, why, how to verify,
+  and how risky it is to merge.
   Use this skill whenever you are about to run `gh pr create`, open a pull request, or produce
   a PR for completed work. Also use it at the end of any autonomous agent loop that resolves
   a GitHub issue — even if the user didn't explicitly ask for a PR.
@@ -108,10 +109,22 @@ is where they'll look.>
 
 <Step-by-step instructions a reviewer can follow to confirm the changes work. Concrete
 enough that someone unfamiliar can execute it. If there are tests, name them. If it's a
-CLI command, write it out. If it requires setup, say so.>
+CLI command, write it out. If it requires setup, say so. Where a check produces output,
+show it: the failing "before" and the passing "after" beat a description of both.>
 
 1. ...
 2. ...
+
+## Merge danger
+
+**Door:** <one-way or two-way>
+
+<Two-way: revert restores the old behaviour, nothing lost. One-way: the change destroys
+data, changes a format others depend on, or is otherwise hard to reverse. One sentence
+on why it is the door you named.>
+
+**Blast radius:** <one line — what this change can touch if it is wrong: consumers,
+files, systems.>
 ```
 
 Keep each section proportional to the change. A one-line fix doesn't need three
@@ -140,6 +153,12 @@ Closes #<issue>
 ## How to verify
 
 <how-to-verify>
+
+## Merge danger
+
+**Door:** <one-way or two-way>
+
+**Blast radius:** <blast radius>
 EOF
 )" \
   --base main
