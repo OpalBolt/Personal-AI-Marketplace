@@ -59,7 +59,9 @@ When a session dies mid-move and no artifact covers the work yet, `/handoff` com
 | `/to-tickets` | Slice the spec into tickets with blocking edges |
 | `/issue` | File work in a tracker (GitHub, Linear, Jira) |
 | `/handoff` | Hand a dying session to the next agent |
+| `/wait-what` | Re-pitch a message that did not land |
 | `/orchestrator` | Run a pre-sliced plan unattended (rethink pending) |
+| `/retro` | Tune a repo's agent setup after a rough session |
 | `grilling` | Stress-test a plan without the domain capture (the primitive under grill-with-docs) |
 | `git-commit` | Write well-formed Conventional Commits |
 | `/pr` | Open a pull request with full context |
