@@ -48,7 +48,28 @@ line. If the user says no, stop and suggest they create an issue first.
 
 Do not invent a number. Do not use a placeholder.
 
-## Step 3 — Write the commit message
+## Step 3 — On main? Warn and branch
+
+Check the branch from Step 1. If it is not `main`, skip this step.
+
+You are about to commit to `main`. Warn loudly, then move the work onto a branch:
+
+> 🚨 **On `main` — committing to a branch instead.** Creating `<branch>` for this work.
+> Say "stay on main" to commit here directly.
+
+```bash
+git checkout -b <branch>
+```
+
+Name the branch from the issue number when Step 2 found one (`feature/123-jwt-refresh`),
+else a short slug of the change (`feature/retro-skill`). The branch name is where the
+pr skill later looks for the issue number.
+
+**Escape hatch — solo repos:** if the user has said to work on main, or the repo's
+convention is direct-to-main commits, warn once with the 🚨 line and commit on main.
+Do not branch, do not ask again mid-run.
+
+## Step 4 — Write the commit message
 
 ### Subject line (first line)
 
@@ -94,7 +115,7 @@ data that users had explicitly removed. The ORM default scope was
 not filtering on deleted_at, which we now enforce at the model level.
 ```
 
-## Step 4 — Commit
+## Step 5 — Commit
 
 Stage the relevant files and commit. Do not use `--no-verify`. Do not amend an existing commit
 unless the user has explicitly asked for it.
