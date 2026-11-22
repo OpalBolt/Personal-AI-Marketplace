@@ -64,7 +64,7 @@ When a session dies mid-move and no artifact covers the work yet, `/handoff` com
 | `/retro` | Tune a repo's agent setup after a rough session |
 | `grilling` | Stress-test a plan without the domain capture (the primitive under grill-with-docs) |
 | `git-commit` | Write well-formed Conventional Commits |
-| `/pr` | Open a pull request with full context |
+| `/pr` | Shape the PR body: visual summary, evidence, merge danger |
 | `markdown-writer` | Write prose that reads human |
 | `writing-for-agents` | Author skills; write or regenerate a project's `AGENTS.md` |
 

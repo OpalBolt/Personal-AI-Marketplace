@@ -17,7 +17,7 @@ Adapted skills live in `skills/`; this file is the single record of what came fr
 | retro | retro | standards doc generalized (CODING_STANDARDS.md, CONTRIBUTING.md, or the steering file's code-style section); CLAUDE.md folded in as a steering-file alias; session sources made harness-neutral (logs where kept, diff, scratch artifacts); picked candidates applied in-session |
 | wait-what | wait-what | GLOSSARY.md → CONTEXT.md; glossary-map indirection dropped (single-glossary convention) |
 | grilling (question wording) | grilling | "yes accepts the recommended answer" wording and fresh-context-window sub-agent dispatch absorbed |
-| pr (body shape) | pr (upstream; originally Humanlayer's show-me by Dex Horthy) | merge-danger door + blast radius and before/after evidence absorbed into the body template; visual-summary menu not adopted; procedure (branch check, issue enforcement, title rules) unchanged |
+| pr | pr (originally Humanlayer's show-me by Dex Horthy) | our procedure-heavy port replaced wholesale with Matt's skeleton: template + section rules, example menu collapsed to a one-line form list, GLOSSARY.md → CONTEXT.md, Closes line kept; branch/title/issue procedure dropped — git-commit's warn-and-branch and branch naming carry it |
 
 ## [pageton/tui-design-skill](https://github.com/pageton/tui-design-skill)
 
