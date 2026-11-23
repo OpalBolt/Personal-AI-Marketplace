@@ -143,12 +143,6 @@ tag for a container hook. `pre-commit autoupdate` bumps `rev:`s; the pin check
 reports image tags. Nothing bumps both.
 _Avoid_: version, lock
 
-**Container hook**:
-A hook whose tool runs through podman from a wrapper script, because
-pre-commit's `docker_image` language hardcodes the `docker` binary. gitleaks
-and hadolint are container hooks.
-_Avoid_: docker hook, docker_image hook
-
 ## Presentation
 
 **Light tier**:

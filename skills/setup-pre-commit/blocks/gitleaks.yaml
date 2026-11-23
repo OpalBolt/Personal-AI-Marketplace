@@ -1,0 +1,16 @@
+  - repo: local
+    hooks:
+      # gitleaks runs on its embedded default rules; a repo needing extras
+      # adds gitleaks.toml with useDefault = true, which extends them.
+      - id: gitleaks
+        name: gitleaks (staged)
+        entry: gitleaks git --staged --redact
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+      - id: gitleaks-history
+        name: gitleaks (full history)
+        entry: gitleaks git --redact
+        language: system
+        pass_filenames: false
+        stages: [pre-push]

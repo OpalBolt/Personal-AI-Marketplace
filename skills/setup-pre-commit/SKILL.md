@@ -1,6 +1,6 @@
 ---
 name: setup-pre-commit
-description: Set up pre-commit hooks in a repo — language-detected formatters and linters on commit, typecheck and tests on push, gitleaks secret scan through podman. Use when the user wants pre-commit, commit hooks, lint-staged or husky equivalents, commit-time formatting, or secret scanning before a commit.
+description: Set up pre-commit hooks in a repo — language-detected formatters and linters on commit, typecheck and tests on push, gitleaks secret scan. Use when the user wants pre-commit, commit hooks, lint-staged or husky equivalents, commit-time formatting, or secret scanning before a commit.
 ---
 
 # Setup pre-commit
@@ -12,7 +12,6 @@ Every hook runs a tool the repo already has. pre-commit orchestrates; it never d
 ## What the target repo gets
 
 - `.pre-commit-config.yaml` — blocks for every language the repo uses, unioned when it is polyglot.
-- `.pre-commit-hooks/` — wrapper scripts for the tools that run in podman, plus the pin check. Commit them with the config.
 - `.markdownlint-cli2.jsonc` — only when markdown is present and no config exists yet.
 - `.pre-commit-extra.yaml` — optional, repo-written: hooks that only make sense in that one repo (e.g. its own test script). The assembler indents it under `repos:`, so `--force` keeps it and the file stays valid YAML on its own.
 
@@ -29,9 +28,9 @@ The commit stage runs staged-only formatters and fast linters plus a staged secr
 | prettier   | `prettier`                                              |
 | markdown   | `markdownlint-cli2`                                     |
 | bash       | `shellcheck`, `shfmt`                                   |
-| dockerfile | `podman`                                                |
+| dockerfile | `mise`                                                  |
 | terraform  | `terraform`                                             |
-| container  | `podman`                                                |
+| gitleaks   | `gitleaks`                                              |
 
 ## Steps
 
@@ -57,12 +56,12 @@ Done when every hook has passed, or its missing tool is named for the user to in
 
 ## Reference
 
-**Blocks.** One file per language in `blocks/`, each a fragment that sits under `repos:`. The `-push` variants carry `stages: [pre-push]` and are added only when the repo declares the tool they need. Adding a language means adding its block files plus one detection line in the assembler. Nothing here is version-pinned: the tool on PATH is the version you test with, so `pre-commit autoupdate` has nothing to do.
+**Blocks.** One file per language in `blocks/`, each a fragment that sits under `repos:`. The `-push` variants carry `stages: [pre-push]` and are added only when the repo declares the tool they need. Adding a language means adding its block files plus one detection line in the assembler. Nothing here is version-pinned except hadolint's mise version: the tool on PATH is the version you test with, so `pre-commit autoupdate` has nothing to do.
 
-**Container hooks.** `gitleaks.sh` and `hadolint.sh` run their tool with `podman run`, because pre-commit's `docker_image` language hardcodes the `docker` binary. They hold their own pinned image tag — the only pins in the config. When podman is missing or cannot run containers, gitleaks warns and skips: it is a safety net, and no single missing tool should block every commit. hadolint fails instead, because it was chosen deliberately and a silently skipped lint gate is a green light nobody earned.
+**Secret scan.** `gitleaks` runs straight from the config entries on its embedded default rules: staged changes at commit, full history at push. It ran through podman until sandboxes that cannot host a container runtime turned every scan into a skip. A repo needing extra rules or allowlists adds its own `gitleaks.toml` with `useDefault = true`, which keeps the defaults loaded.
 
-**Pin check.** `pre-commit run --hook-stage manual pin-check` prints each wrapper's image tag against the newest tag in its registry. It always succeeds; it reports, it does not gate.
+**hadolint.** Dockerfile repos lint with `mise x hadolint@2.15.1 -- hadolint --failure-threshold warning`: mise installs the binary user-space, which works where a container runtime is unreachable, and warnings or errors gate the commit while `info` findings only report. No wrapper, no image pin: the version in the entry is the whole pin, bumped by editing the line.
 
-**Full history.** `pre-commit run --hook-stage manual gitleaks-history`.
+**Full history.** The push-stage hook scans the whole history, not just the pushed range: the range needs PRE_COMMIT_FROM_REF plumbing in a wrapper script, and a full scan is one entry line.
 
 **Dropped on purpose.** The trailing-whitespace, end-of-file, YAML/JSON/TOML parse and large-file checks live in a Python package pre-commit would install, so only `git diff --cached --check` survives — it covers whitespace and leftover conflict markers. Put the rest in CI, or hand-write a local hook for them.

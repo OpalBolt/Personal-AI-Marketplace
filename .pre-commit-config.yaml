@@ -43,31 +43,20 @@ repos:
 
   - repo: local
     hooks:
+      # gitleaks runs on its embedded default rules; a repo needing extras
+      # adds gitleaks.toml with useDefault = true, which extends them.
       - id: gitleaks
         name: gitleaks (staged)
-        entry: bash .pre-commit-hooks/gitleaks.sh
+        entry: gitleaks git --staged --redact
         language: system
         pass_filenames: false
         stages: [pre-commit]
-      - id: gitleaks-push
-        name: gitleaks (pushed commits)
-        entry: bash .pre-commit-hooks/gitleaks.sh --push
+      - id: gitleaks-history
+        name: gitleaks (full history)
+        entry: gitleaks git --redact
         language: system
         pass_filenames: false
         stages: [pre-push]
-      - id: gitleaks-history
-        name: gitleaks (full history)
-        entry: bash .pre-commit-hooks/gitleaks.sh --history
-        language: system
-        pass_filenames: false
-        stages: [manual]
-      - id: pin-check
-        name: pin check (image tags)
-        entry: bash .pre-commit-hooks/pin-check.sh
-        language: system
-        pass_filenames: false
-        always_run: true
-        stages: [manual]
 
   # Hooks that only make sense in this repo. assemble.sh indents this under
   # repos:, so it stays valid YAML on its own and formatters leave it alone.
