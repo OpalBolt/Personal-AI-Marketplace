@@ -16,9 +16,11 @@ The user asked for a **retrospective**. You suggest improvements to the coding a
 
 1. Run `writing-for-agents` for the writing style guide.
 
-2. Read the primary sources for the session the user names. Run your
+2. Read the primary sources for the session(s) the user names — several
+   sessions are fine; recurrence across them is severity evidence. Run your
    harness's `session.py` (in the harness dir next to this skill). Default:
-   the newest session of this repo; `-l` lists sessions; an argument selects
+   the newest session of this repo; `-l` lists sessions (pipe it through
+   `head -n` for "latest 10"; one run per session then); an argument selects
    one by id. It prints a **facts block** — counts, tokens, a per-tool table,
    anomalies. The numbers are the floor, not the findings: read the raw
    session log it names for the narrative, plus the diff, the commits, and
