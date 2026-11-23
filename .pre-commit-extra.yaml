@@ -1,0 +1,11 @@
+# Hooks that only make sense in this repo. assemble.sh indents this under
+# repos:, so it stays valid YAML on its own and formatters leave it alone.
+- repo: local
+  hooks:
+    # This repo's own checks: shell and python syntax, plus every --selftest.
+    - id: repo-checks
+      name: test/check.sh
+      entry: bash test/check.sh
+      language: system
+      pass_filenames: false
+      stages: [pre-push]

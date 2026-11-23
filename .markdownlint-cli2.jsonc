@@ -1,0 +1,10 @@
+{
+  "config": {
+    "extends": "markdownlint/style/prettier",
+    // Skill docs open with prose, name template tags as HTML (<spec-template>),
+    // and repeat subheadings such as "Unit" across sections.
+    "MD033": false,
+    "MD041": false,
+    "MD024": false,
+  },
+}

@@ -8,222 +8,271 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BLOCKS="$HERE/blocks"
 
-die() { echo "assemble: $*" >&2; exit 1; }
+die() {
+	echo "assemble: $*" >&2
+	exit 1
+}
 
 root_has() { compgen -G "$1/$2" >/dev/null; }
 
 tracked_has() { # dir, glob — tracked files if the index has any, else on disk
-  if git -C "$1" rev-parse --git-dir >/dev/null 2>&1 &&
-     [ -n "$(git -C "$1" ls-files | head -1)" ]; then
-    [ -n "$(git -C "$1" ls-files -- "$2" | head -1)" ]
-  else
-    [ -n "$(find "$1" -name "$2" -not -path '*/.git/*' \
-              -not -path '*/node_modules/*' -not -path '*/.venv/*' \
-              -not -path '*/vendor/*' -print -quit)" ]
-  fi
+	if git -C "$1" rev-parse --git-dir >/dev/null 2>&1 &&
+		[ -n "$(git -C "$1" ls-files | head -1)" ]; then
+		[ -n "$(git -C "$1" ls-files -- "$2" | head -1)" ]
+	else
+		[ -n "$(find "$1" -name "$2" -not -path '*/.git/*' \
+			-not -path '*/node_modules/*' -not -path '*/.venv/*' \
+			-not -path '*/vendor/*' -print -quit)" ]
+	fi
 }
 
 detect() {
-  local d="$1"
-  if root_has "$d" pyproject.toml || root_has "$d" setup.py ||
-     root_has "$d" setup.cfg || root_has "$d" 'requirements*.txt'; then
-    echo python
-  fi
-  if root_has "$d" go.mod; then echo go; fi
-  if root_has "$d" package.json || root_has "$d" tsconfig.json; then
-    echo typescript
-  fi
-  if tracked_has "$d" '*.sh'; then echo bash; fi
-  if root_has "$d" Dockerfile || root_has "$d" Containerfile ||
-     root_has "$d" '*.Dockerfile'; then
-    echo dockerfile
-  fi
-  if tracked_has "$d" '*.md'; then echo markdown; fi
-  if tracked_has "$d" '*.tf'; then echo terraform; fi
+	local d="$1"
+	if root_has "$d" pyproject.toml || root_has "$d" setup.py ||
+		root_has "$d" setup.cfg || root_has "$d" 'requirements*.txt'; then
+		echo python
+	fi
+	if root_has "$d" go.mod; then echo go; fi
+	if root_has "$d" package.json || root_has "$d" tsconfig.json; then
+		echo typescript
+	fi
+	if tracked_has "$d" '*.sh'; then echo bash; fi
+	if root_has "$d" Dockerfile || root_has "$d" Containerfile ||
+		root_has "$d" '*.Dockerfile'; then
+		echo dockerfile
+	fi
+	if tracked_has "$d" '*.md'; then echo markdown; fi
+	if tracked_has "$d" '*.tf'; then echo terraform; fi
 }
 
 declares() { # dir, word — does a root dependency manifest mention it
-  local d="$1" w="$2" f
-  for f in "$d/pyproject.toml" "$d/setup.cfg" "$d/setup.py"; do
-    if [ -f "$f" ] && grep -qsi -- "$w" "$f"; then return 0; fi
-  done
-  for f in "$d"/requirements*.txt; do
-    if [ -e "$f" ] && grep -qsi -- "$w" "$f"; then return 0; fi
-  done
-  return 1
+	local d="$1" w="$2" f
+	for f in "$d/pyproject.toml" "$d/setup.cfg" "$d/setup.py"; do
+		if [ -f "$f" ] && grep -qsi -- "$w" "$f"; then return 0; fi
+	done
+	for f in "$d"/requirements*.txt; do
+		if [ -e "$f" ] && grep -qsi -- "$w" "$f"; then return 0; fi
+	done
+	return 1
 }
 
 assemble() {
-  local d="$1" force="$2"
-  local -a langs=() blocks=()
-  local lang has_ts=0 has_md=0
+	local d="$1" force="$2"
+	local -a langs=() blocks=()
+	local lang has_ts=0 has_md=0
 
-  git -C "$d" rev-parse --git-dir >/dev/null 2>&1 ||
-    die "$d is not a git repository — git init first"
+	git -C "$d" rev-parse --git-dir >/dev/null 2>&1 ||
+		die "$d is not a git repository — git init first"
 
-  local cfg="$d/.pre-commit-config.yaml"
-  if [ -e "$cfg" ] && [ "$force" != 1 ]; then
-    die "$cfg already exists — pass --force to overwrite it"
-  fi
+	local cfg="$d/.pre-commit-config.yaml"
+	if [ -e "$cfg" ] && [ "$force" != 1 ]; then
+		die "$cfg already exists — pass --force to overwrite it"
+	fi
 
-  if [ -n "${LANGS:-}" ]; then
-    read -r -a langs <<<"${LANGS//,/ }"
-  else
-    mapfile -t langs < <(detect "$d")
-  fi
+	if [ -n "${LANGS:-}" ]; then
+		read -r -a langs <<<"${LANGS//,/ }"
+	else
+		mapfile -t langs < <(detect "$d")
+	fi
 
-  blocks=(generic.yaml)
-  for lang in "${langs[@]}"; do
-    case "$lang" in
-      python)
-        blocks+=(python.yaml)
-        if declares "$d" mypy; then blocks+=(python-mypy.yaml); fi
-        if declares "$d" pytest; then blocks+=(python-pytest.yaml); fi
-        ;;
-      go) blocks+=(go.yaml) ;;
-      typescript)
-        blocks+=(typescript-push.yaml)
-        has_ts=1
-        if root_has "$d" eslint.config.js || root_has "$d" eslint.config.mjs ||
-           root_has "$d" .eslintrc.js || root_has "$d" .eslintrc.cjs ||
-           root_has "$d" .eslintrc.json || root_has "$d" .eslintrc.yml; then
-          blocks+=(typescript.yaml)
-        fi
-        ;;
-      bash) blocks+=(bash.yaml) ;;
-      dockerfile) blocks+=(dockerfile.yaml) ;;
-      markdown) blocks+=(markdown.yaml); has_md=1 ;;
-      terraform) blocks+=(terraform.yaml) ;;
-      *) die "unknown language '$lang'" ;;
-    esac
-  done
-  if [ "$has_ts" = 1 ] || [ "$has_md" = 1 ]; then blocks+=(prettier.yaml); fi
-  blocks+=(container.yaml)
+	blocks=(generic.yaml)
+	for lang in "${langs[@]}"; do
+		case "$lang" in
+		python)
+			blocks+=(python.yaml)
+			if declares "$d" mypy; then blocks+=(python-mypy.yaml); fi
+			if declares "$d" pytest; then blocks+=(python-pytest.yaml); fi
+			;;
+		go) blocks+=(go.yaml) ;;
+		typescript)
+			blocks+=(typescript-push.yaml)
+			has_ts=1
+			if root_has "$d" eslint.config.js || root_has "$d" eslint.config.mjs ||
+				root_has "$d" .eslintrc.js || root_has "$d" .eslintrc.cjs ||
+				root_has "$d" .eslintrc.json || root_has "$d" .eslintrc.yml; then
+				blocks+=(typescript.yaml)
+			fi
+			;;
+		bash) blocks+=(bash.yaml) ;;
+		dockerfile) blocks+=(dockerfile.yaml) ;;
+		markdown)
+			blocks+=(markdown.yaml)
+			has_md=1
+			;;
+		terraform) blocks+=(terraform.yaml) ;;
+		*) die "unknown language '$lang'" ;;
+		esac
+	done
+	if [ "$has_ts" = 1 ] || [ "$has_md" = 1 ]; then blocks+=(prettier.yaml); fi
+	blocks+=(container.yaml)
 
-  {
-    echo "# Generated by the setup-pre-commit skill — regenerate with its assemble.sh."
-    echo "default_install_hook_types: [pre-commit, pre-push]"
-    echo
-    echo "repos:"
-    local b
-    for b in "${blocks[@]}"; do
-      [ "$b" = "${blocks[0]}" ] || echo  # blank line between blocks, none at EOF
-      cat "$BLOCKS/$b"
-    done
-  } >"$cfg"
+	{
+		echo "# Generated by the setup-pre-commit skill — regenerate with its assemble.sh."
+		echo "default_install_hook_types: [pre-commit, pre-push]"
+		echo
+		echo "repos:"
+		local b
+		for b in "${blocks[@]}"; do
+			[ "$b" = "${blocks[0]}" ] || echo # blank line between blocks, none at EOF
+			cat "$BLOCKS/$b"
+		done
+		# Hooks that only make sense in one repo live here, so --force keeps them.
+		# Written as standalone YAML and indented here, so formatters leave it be.
+		if [ -e "$d/.pre-commit-extra.yaml" ]; then
+			echo
+			sed 's/^/  /; s/^  *$//' "$d/.pre-commit-extra.yaml"
+		fi
+	} >"$cfg"
 
-  mkdir -p "$d/.pre-commit-hooks"
-  copy_wrapper "$d" gitleaks.sh "$force"
-  copy_wrapper "$d" pin-check.sh "$force"
-  case " ${langs[*]} " in
-    *" dockerfile "*) copy_wrapper "$d" hadolint.sh "$force" ;;
-  esac
+	mkdir -p "$d/.pre-commit-hooks"
+	copy_wrapper "$d" gitleaks.sh "$force"
+	copy_wrapper "$d" pin-check.sh "$force"
+	case " ${langs[*]} " in
+	*" dockerfile "*) copy_wrapper "$d" hadolint.sh "$force" ;;
+	esac
 
-  if [ "$has_md" = 1 ] && [ ! -e "$d/.markdownlint-cli2.jsonc" ]; then
-    # Markdown alone said nothing about the rules prettier rewrites; the
-    # shared style file stops the two hooks fighting over whitespace.
-    printf '{\n  "config": {\n    "extends": "markdownlint/style/prettier"\n  }\n}\n' \
-      >"$d/.markdownlint-cli2.jsonc"
-    echo "wrote .markdownlint-cli2.jsonc"
-  fi
+	if [ "$has_md" = 1 ] && [ ! -e "$d/.markdownlint-cli2.jsonc" ]; then
+		# Markdown alone said nothing about the rules prettier rewrites; the
+		# shared style file stops the two hooks fighting over whitespace.
+		printf '{\n  "config": {\n    "extends": "markdownlint/style/prettier"\n  }\n}\n' \
+			>"$d/.markdownlint-cli2.jsonc"
+		echo "wrote .markdownlint-cli2.jsonc"
+	fi
 
-  echo "languages: ${langs[*]:-none detected}"
-  echo "blocks: $(basename -a "${blocks[@]}" | sed 's/\.yaml//' | tr '\n' ' ')"
+	echo "languages: ${langs[*]:-none detected}"
+	echo "blocks: $(basename -a "${blocks[@]}" | sed 's/\.yaml//' | tr '\n' ' ')"
+	if [ -e "$d/.pre-commit-extra.yaml" ]; then echo "plus .pre-commit-extra.yaml"; fi
 
-  if command -v pre-commit >/dev/null 2>&1; then
-    pre-commit validate-config "$cfg"
-    echo "pre-commit validate-config: ok"
-  else
-    echo "pre-commit not installed — cannot validate; pipx install pre-commit"
-  fi
-  echo "next: pre-commit install && pre-commit run --all-files"
+	if command -v pre-commit >/dev/null 2>&1; then
+		pre-commit validate-config "$cfg"
+		echo "pre-commit validate-config: ok"
+	else
+		echo "pre-commit not installed — cannot validate; pipx install pre-commit"
+	fi
+	echo "next: pre-commit install && pre-commit run --all-files"
 }
 
 copy_wrapper() { # dir, name, force — an existing wrapper wins, it holds the user's pin
-  local dest="$1/.pre-commit-hooks/$2"
-  if [ -e "$dest" ] && [ "$3" != 1 ]; then
-    echo "kept existing .pre-commit-hooks/$2"
-    return
-  fi
-  cp "$HERE/scripts/$2" "$dest"
-  echo "wrote .pre-commit-hooks/$2"
+	local dest="$1/.pre-commit-hooks/$2"
+	if [ -e "$dest" ] && [ "$3" != 1 ]; then
+		echo "kept existing .pre-commit-hooks/$2"
+		return
+	fi
+	cp "$HERE/scripts/$2" "$dest"
+	echo "wrote .pre-commit-hooks/$2"
 }
 
 selftest() {
-  local fail=0
-  tmp="$(mktemp -d)"  # global: the EXIT trap reads it after this function returns
-  trap 'rm -rf "$tmp"' EXIT
+	local fail=0
+	tmp="$(mktemp -d)" # global: the EXIT trap reads it after this function returns
+	trap 'rm -rf "$tmp"' EXIT
 
-  check() { # description, file, expected-or-absent
-    case "$3" in
-      !*) if grep -q -- "${3#!}" "$2"; then echo "selftest: $1 (unexpected ${3#!})"; fail=1; fi ;;
-      *) if ! grep -q -- "$3" "$2"; then echo "selftest: $1 (missing $3)"; fail=1; fi ;;
-    esac
-  }
+	check() { # description, file, expected-or-absent
+		case "$3" in
+		!*) if grep -q -- "${3#!}" "$2"; then
+			echo "selftest: $1 (unexpected ${3#!})"
+			fail=1
+		fi ;;
+		*) if ! grep -q -- "$3" "$2"; then
+			echo "selftest: $1 (missing $3)"
+			fail=1
+		fi ;;
+		esac
+	}
 
-  # markdown-only repo
-  mkdir -p "$tmp/md"; echo '# hi' >"$tmp/md/README.md"
-  git -C "$tmp/md" init -q
-  bash "$HERE/scripts/assemble.sh" -C "$tmp/md" >/dev/null || fail=1
-  check "markdown hooks" "$tmp/md/.pre-commit-config.yaml" "markdownlint-cli2"
-  check "markdown gets prettier" "$tmp/md/.pre-commit-config.yaml" "prettier --write"
-  check "markdown has no python" "$tmp/md/.pre-commit-config.yaml" '!ruff'
-  check "markdown config" "$tmp/md/.markdownlint-cli2.jsonc" "markdownlint/style/prettier"
+	# markdown-only repo
+	mkdir -p "$tmp/md"
+	echo '# hi' >"$tmp/md/README.md"
+	git -C "$tmp/md" init -q
+	bash "$HERE/scripts/assemble.sh" -C "$tmp/md" >/dev/null || fail=1
+	check "markdown hooks" "$tmp/md/.pre-commit-config.yaml" "markdownlint-cli2"
+	check "markdown gets prettier" "$tmp/md/.pre-commit-config.yaml" "prettier --write"
+	check "markdown has no python" "$tmp/md/.pre-commit-config.yaml" '!ruff'
+	check "markdown config" "$tmp/md/.markdownlint-cli2.jsonc" "markdownlint/style/prettier"
 
-  # go + python repo
-  mkdir -p "$tmp/go"; printf 'module x\n' >"$tmp/go/go.mod"; : >"$tmp/go/main.go"
-  printf '[project]\ndependencies = ["pytest", "mypy"]\n' >"$tmp/go/pyproject.toml"
-  git -C "$tmp/go" init -q
-  bash "$HERE/scripts/assemble.sh" -C "$tmp/go" >/dev/null || fail=1
-  check "go hooks" "$tmp/go/.pre-commit-config.yaml" "gofmt -w"
-  check "python declared deps" "$tmp/go/.pre-commit-config.yaml" "entry: mypy"
-  check "pytest pushed" "$tmp/go/.pre-commit-config.yaml" "python3 -m pytest"
-  check "no prettier without ts/md" "$tmp/go/.pre-commit-config.yaml" '!prettier'
-  check "nothing is fetched" "$tmp/go/.pre-commit-config.yaml" '!http'
-  if [ -e "$tmp/go/.pre-commit-hooks/hadolint.sh" ]; then
-    echo "selftest: copied hadolint without a Dockerfile"; fail=1
-  fi
-  check "gitleaks always" "$tmp/go/.pre-commit-hooks/gitleaks.sh" "gitleaks:"
+	# go + python repo
+	mkdir -p "$tmp/go"
+	printf 'module x\n' >"$tmp/go/go.mod"
+	: >"$tmp/go/main.go"
+	printf '[project]\ndependencies = ["pytest", "mypy"]\n' >"$tmp/go/pyproject.toml"
+	git -C "$tmp/go" init -q
+	bash "$HERE/scripts/assemble.sh" -C "$tmp/go" >/dev/null || fail=1
+	check "go hooks" "$tmp/go/.pre-commit-config.yaml" "gofmt -w"
+	check "python declared deps" "$tmp/go/.pre-commit-config.yaml" "entry: mypy"
+	check "pytest pushed" "$tmp/go/.pre-commit-config.yaml" "python3 -m pytest"
+	check "no prettier without ts/md" "$tmp/go/.pre-commit-config.yaml" '!prettier'
+	check "nothing is fetched" "$tmp/go/.pre-commit-config.yaml" '!http'
+	if [ -e "$tmp/go/.pre-commit-hooks/hadolint.sh" ]; then
+		echo "selftest: copied hadolint without a Dockerfile"
+		fail=1
+	fi
+	check "gitleaks always" "$tmp/go/.pre-commit-hooks/gitleaks.sh" "gitleaks:"
+	check "no extra hooks by default" "$tmp/go/.pre-commit-config.yaml" '!repo-local'
 
-  # every fragment indented under the single repos: key
-  check "single repos key" "$tmp/go/.pre-commit-config.yaml" '^repos:$'
-  if grep -q '^- ' "$tmp/go/.pre-commit-config.yaml"; then
-    echo "selftest: unindented block fragment"; fail=1
-  fi
+	# every fragment indented under the single repos: key
+	check "single repos key" "$tmp/go/.pre-commit-config.yaml" '^repos:$'
+	if grep -q '^- ' "$tmp/go/.pre-commit-config.yaml"; then
+		echo "selftest: unindented block fragment"
+		fail=1
+	fi
 
-  # existing config survives without --force
-  if bash "$HERE/scripts/assemble.sh" -C "$tmp/go" >/dev/null 2>&1; then
-    echo "selftest: overwrote an existing config without --force"; fail=1
-  fi
-  bash "$HERE/scripts/assemble.sh" -C "$tmp/go" --force >/dev/null || fail=1
+	# existing config survives without --force
+	if bash "$HERE/scripts/assemble.sh" -C "$tmp/go" >/dev/null 2>&1; then
+		echo "selftest: overwrote an existing config without --force"
+		fail=1
+	fi
+	# written the way a repo writes it: valid YAML on its own, no indent
+	printf -- '- repo: local\n  hooks:\n    - id: repo-local\n      name: repo-local\n      entry: "true"\n      language: system\n' \
+		>"$tmp/go/.pre-commit-extra.yaml"
+	bash "$HERE/scripts/assemble.sh" -C "$tmp/go" --force >/dev/null || fail=1
+	check "extra fragment survives" "$tmp/go/.pre-commit-config.yaml" 'id: repo-local'
+	check "extra fragment is indented" "$tmp/go/.pre-commit-config.yaml" '^  - repo: local'
 
-  if command -v python3 >/dev/null 2>&1 &&
-     python3 -c 'import yaml' >/dev/null 2>&1; then
-    python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' \
-      "$tmp/go/.pre-commit-config.yaml" ||
-      { echo "selftest: config is not valid YAML"; fail=1; }
-  fi
+	if command -v python3 >/dev/null 2>&1 &&
+		python3 -c 'import yaml' >/dev/null 2>&1; then
+		python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' \
+			"$tmp/go/.pre-commit-config.yaml" ||
+			{
+				echo "selftest: config is not valid YAML"
+				fail=1
+			}
+	fi
 
-  [ "$fail" -eq 0 ] || { echo "assemble.sh: selftest failed"; exit 1; }
-  echo "assemble.sh: selftest ok"
+	[ "$fail" -eq 0 ] || {
+		echo "assemble.sh: selftest failed"
+		exit 1
+	}
+	echo "assemble.sh: selftest ok"
 }
 
 LANGS=""
 force=0
 target=""
 while [ $# -gt 0 ]; do
-  case "$1" in
-    -C) target="${2:?-C needs a path}"; shift 2 ;;
-    --lang) LANGS="${2:?--lang needs a list}"; shift 2 ;;
-    --force) force=1; shift ;;
-    --selftest) selftest; exit 0 ;;
-    -h|--help)
-      echo "usage: assemble.sh [-C repo] [--lang python,go,typescript,bash,dockerfile,markdown,terraform] [--force]"
-      echo "       --lang overrides detection; --force overwrites an existing config and its wrappers"
-      exit 0
-      ;;
-    *) die "unknown argument $1" ;;
-  esac
+	case "$1" in
+	-C)
+		target="${2:?-C needs a path}"
+		shift 2
+		;;
+	--lang)
+		LANGS="${2:?--lang needs a list}"
+		shift 2
+		;;
+	--force)
+		force=1
+		shift
+		;;
+	--selftest)
+		selftest
+		exit 0
+		;;
+	-h | --help)
+		echo "usage: assemble.sh [-C repo] [--lang python,go,typescript,bash,dockerfile,markdown,terraform] [--force]"
+		echo "       --lang overrides detection; --force overwrites an existing config and its wrappers"
+		exit 0
+		;;
+	*) die "unknown argument $1" ;;
+	esac
 done
 
 assemble "${target:-.}" "$force"

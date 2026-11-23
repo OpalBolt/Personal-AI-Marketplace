@@ -1,0 +1,3 @@
+# Splices of YAML that land under `repos:` — indented on purpose, so not valid
+# YAML on their own and never prettier's business.
+skills/setup-pre-commit/blocks/

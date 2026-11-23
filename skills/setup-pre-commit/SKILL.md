@@ -14,23 +14,24 @@ Every hook runs a tool the repo already has. pre-commit orchestrates; it never d
 - `.pre-commit-config.yaml` — blocks for every language the repo uses, unioned when it is polyglot.
 - `.pre-commit-hooks/` — wrapper scripts for the tools that run in podman, plus the pin check. Commit them with the config.
 - `.markdownlint-cli2.jsonc` — only when markdown is present and no config exists yet.
+- `.pre-commit-extra.yaml` — optional, repo-written: hooks that only make sense in that one repo (e.g. its own test script). The assembler indents it under `repos:`, so `--force` keeps it and the file stays valid YAML on its own.
 
 The commit stage runs staged-only formatters and fast linters plus a staged secret scan. The push stage runs repo-wide typecheck and tests plus a scan of the pushed commits. Full-history scanning is a `manual`-stage hook.
 
 ## Tools it expects
 
-| Block | Needs on PATH (or the path named) |
-|---|---|
-| generic | `git` |
-| python | `ruff`; `mypy` and `pytest` when the repo declares them |
-| go | `gofmt`, `go` |
-| typescript | `node_modules/.bin/eslint`, `node_modules/.bin/tsc` |
-| prettier | `prettier` |
-| markdown | `markdownlint-cli2` |
-| bash | `shellcheck`, `shfmt` |
-| dockerfile | `podman` |
-| terraform | `terraform` |
-| container | `podman` |
+| Block      | Needs on PATH (or the path named)                       |
+| ---------- | ------------------------------------------------------- |
+| generic    | `git`                                                   |
+| python     | `ruff`; `mypy` and `pytest` when the repo declares them |
+| go         | `gofmt`, `go`                                           |
+| typescript | `node_modules/.bin/eslint`, `node_modules/.bin/tsc`     |
+| prettier   | `prettier`                                              |
+| markdown   | `markdownlint-cli2`                                     |
+| bash       | `shellcheck`, `shfmt`                                   |
+| dockerfile | `podman`                                                |
+| terraform  | `terraform`                                             |
+| container  | `podman`                                                |
 
 ## Steps
 
@@ -58,7 +59,7 @@ Done when every hook has passed, or its missing tool is named for the user to in
 
 **Blocks.** One file per language in `blocks/`, each a fragment that sits under `repos:`. The `-push` variants carry `stages: [pre-push]` and are added only when the repo declares the tool they need. Adding a language means adding its block files plus one detection line in the assembler. Nothing here is version-pinned: the tool on PATH is the version you test with, so `pre-commit autoupdate` has nothing to do.
 
-**Container hooks.** `gitleaks.sh` and `hadolint.sh` run their tool with `podman run`, because pre-commit's `docker_image` language hardcodes the `docker` binary. They hold their own pinned image tag — the only pins in the config. When podman is missing, gitleaks warns and skips: it is a safety net, and no single missing tool should block every commit. hadolint fails instead, because it was chosen deliberately and a silently skipped lint gate is a green light nobody earned.
+**Container hooks.** `gitleaks.sh` and `hadolint.sh` run their tool with `podman run`, because pre-commit's `docker_image` language hardcodes the `docker` binary. They hold their own pinned image tag — the only pins in the config. When podman is missing or cannot run containers, gitleaks warns and skips: it is a safety net, and no single missing tool should block every commit. hadolint fails instead, because it was chosen deliberately and a silently skipped lint gate is a green light nobody earned.
 
 **Pin check.** `pre-commit run --hook-stage manual pin-check` prints each wrapper's image tag against the newest tag in its registry. It always succeeds; it reports, it does not gate.
 
