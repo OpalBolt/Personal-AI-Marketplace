@@ -8,10 +8,10 @@ disable-model-invocation: true
 
 Terminal work has two tiers. Pick a tier before writing code, then read its entry file.
 
-| Tier | Use it for | Python | Go | Entry file |
-|---|---|---|---|---|
-| **Light** | Printed output and one-shot input. | Rich | Lip Gloss, huh | [LIGHT.md](LIGHT.md) |
-| **Full** | Key-driven views, focus, editing, and lasting state. | Textual | Bubble Tea, Bubbles, Lip Gloss | [FULL.md](FULL.md) |
+| Tier      | Use it for                                           | Python  | Go                             | Entry file           |
+| --------- | ---------------------------------------------------- | ------- | ------------------------------ | -------------------- |
+| **Light** | Printed output and one-shot input.                   | Rich    | Lip Gloss, huh                 | [LIGHT.md](LIGHT.md) |
+| **Full**  | Key-driven views, focus, editing, and lasting state. | Textual | Bubble Tea, Bubbles, Lip Gloss | [FULL.md](FULL.md)   |
 
 ## Pick a tier
 

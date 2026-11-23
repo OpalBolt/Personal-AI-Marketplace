@@ -41,7 +41,7 @@ already sliced (one file per slice) in a topic directory. You consume it.
     re-derive mid-run.
 - Print the startup block with the resolved roles. When fallback equals work,
   say so plainly: `fallback: =work (a trip retries once on the same model,
-  then stops)`.
+then stops)`.
 - Discover slices. Glob `[0-9][0-9]-*.md` recursively, sort by the `NN`
   prefix. That is your dispatch order, constrained by `Blocked by` and the
   Lane gate. Read `plan.md` when present; ignore every other file.
@@ -54,7 +54,7 @@ Before each dispatch, print exactly this block: four fixed lines, then one
 `🔍 child:` line per slice In flight. First print of a run: `— run starting`
 in place of the last-slice line, and no child lines yet.
 
-```
+```text
 ✅ last:  <slice> — <status> · <commit> · review: <n> issues · <n> fixed · <verdict>
 📊 run:   <done>/<total> done · <n> skipped · <n> blocked · trips: <n>
 ➡️ next:  <slice> — "<title>" · work: <model> · review: <model>
@@ -85,7 +85,7 @@ cap is full or nothing is Ready, wait for a landing.
 For each slice, in dispatch order:
 
 1. **Status.** Print the block above.
-2. **Refine.** Read the slice *and the files it names* — the notes come from
+2. **Refine.** Read the slice _and the files it names_ — the notes come from
    the code, not the slice text. Write the implementation notes: exact files
    to touch, existing seams and helpers to reuse, decisions made in advance,
    known red herrings (including stale `# spill:` markers). Render the

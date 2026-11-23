@@ -4,7 +4,7 @@ Write a tight `AGENTS.md` at the repo root. Not persona agents. Not `.github/age
 
 ## Governing Principle
 
-Include only what an agent cannot infer from the repo or its training. Everything else is noise that drifts. Context files packed with inferable content perform *worse* at higher token cost (an ETH Zurich study on context-file effectiveness).
+Include only what an agent cannot infer from the repo or its training. Everything else is noise that drifts. Context files packed with inferable content perform _worse_ at higher token cost (an ETH Zurich study on context-file effectiveness).
 
 ## Workflow
 
@@ -20,9 +20,9 @@ Include only what an agent cannot infer from the repo or its training. Everythin
 
 Language-agnostic signals. Look for:
 
-- canonical build/test/lint/dev commands — what the project *actually* uses, not the default
+- canonical build/test/lint/dev commands — what the project _actually_ uses, not the default
 - non-standard tooling choices (pixi over pip, buf over protoc, justfile over Makefile) — highest signal
-- directory layout — to decide what *not* to document (agents can `ls`)
+- directory layout — to decide what _not_ to document (agents can `ls`)
 - existing README / docs — to avoid duplicating
 - existing `AGENTS.md` / `.cursorrules` / `CLAUDE.md` — harvest the non-inferable bits before overwriting
 - `.env.example` / secrets indicators — to inform the 🚫 Never tier
@@ -47,30 +47,38 @@ Every question shows introspected work and asks for confirmation or correction �
 # AGENTS.md
 
 ## Project overview
+
 [One sentence: stack + versions + what's non-standard.]
 
 ## Commands
+
 - Build: `[full command with flags]`
 - Test: `[full command with flags]`
 - Lint: `[full command with flags]`
 - Dev: `[full command with flags]`
 
 ## Artifacts
+
 - Specs/tickets/maps: `.scratch/` (local markdown, untracked)
 
 ## Boundaries
+
 ### ✅ Always
+
 - …
 
 ### ⚠️ Ask first
+
 - …
 
 ### 🚫 Never
+
 - Commit secrets or `.env` files
 - Force push to main
 - …
 
 ## Code style
+
 Self-documenting code, KISS and human readable above all. Linter is the source of truth (gofmt/golangci-lint, ruff/black, shellcheck). No comments unless critically necessary — to explain a non-obvious why, a workaround, or a hidden risk. Not for restating what the code does.
 ```
 

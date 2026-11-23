@@ -14,25 +14,25 @@ e="$topic/orch/$slug.evidence.md"
 
 cd "$repo"
 {
-  echo "# Evidence $slug"
-  echo
-  echo "## Trust: ${TRUST_CMD:-none}"
-  echo '```'
-  if [ -n "${TRUST_CMD:-}" ]; then
-    # pipefail off for this pipeline: a failing trust run is data, not an abort
-    set +o pipefail
-    timeout 900 bash -c "$TRUST_CMD" 2>&1 | tail -40
-    rc=${PIPESTATUS[0]}
-    set -o pipefail
-    echo "exit=$rc"
-  else
-    echo "exit=0 (no trust command)"
-  fi
-  echo '```'
-  echo
-  echo "## git diff $fp..HEAD"
-  echo '```diff'
-  git diff "$fp..HEAD"
-  echo '```'
-} > "$e"
+	echo "# Evidence $slug"
+	echo
+	echo "## Trust: ${TRUST_CMD:-none}"
+	echo '```'
+	if [ -n "${TRUST_CMD:-}" ]; then
+		# pipefail off for this pipeline: a failing trust run is data, not an abort
+		set +o pipefail
+		timeout 900 bash -c "$TRUST_CMD" 2>&1 | tail -40
+		rc=${PIPESTATUS[0]}
+		set -o pipefail
+		echo "exit=$rc"
+	else
+		echo "exit=0 (no trust command)"
+	fi
+	echo '```'
+	echo
+	echo "## git diff $fp..HEAD"
+	echo '```diff'
+	git diff "$fp..HEAD"
+	echo '```'
+} >"$e"
 grep '^exit=' "$e"

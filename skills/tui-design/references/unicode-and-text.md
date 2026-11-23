@@ -2,13 +2,13 @@
 
 String length is not terminal width. Bytes, code points, grapheme clusters, and display cells can all differ.
 
-| Text | Display width |
-|---|---:|
-| `Hello` | 5 |
-| `中文` | 4 |
-| `é` | 1 |
-| `👨‍💻` | 2 |
-| `🇮🇶` | 2 |
+| Text    | Display width |
+| ------- | ------------: |
+| `Hello` |             5 |
+| `中文`  |             4 |
+| `é`     |             1 |
+| `👨‍💻`    |             2 |
+| `🇮🇶`    |             2 |
 
 Combining marks join a base character. Joiner sequences form one visible symbol. CJK characters and many emoji use two cells. Terminal and font support can vary, so do not make a layout depend on an unusual symbol.
 

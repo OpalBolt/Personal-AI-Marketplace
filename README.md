@@ -14,7 +14,7 @@ Run `./link.sh` outside a sandbox. It stages `skills/` to `~/.config/agents` and
 
 An idea becomes working code in five moves. Each move ends with an artifact. The next move reads that artifact, so nothing gets retold.
 
-```
+```text
 /jam-with-me ──► /grill-with-docs ──► /to-spec ──► /to-tickets ──► implement
     bundle            CONTEXT.md          spec.md       issues/NN     the frontier
                       + ADRs
@@ -50,24 +50,24 @@ When a session dies mid-move and no artifact covers the work yet, `/handoff` com
 
 ## Skills
 
-| Skill | Use it to |
-|---|---|
-| `/jam-with-me` | Think out loud about a rough idea; end with an idea bundle |
-| `/grill-with-docs` | Interview the idea into shape; capture terms and decisions |
-| `/prototype` | Answer a design question with throwaway code |
-| `/to-spec` | Turn the session into a spec |
-| `/to-tickets` | Slice the spec into tickets with blocking edges |
-| `/issue` | File work in a tracker (GitHub, Linear, Jira) |
-| `/handoff` | Hand a dying session to the next agent |
-| `/wait-what` | Re-pitch a message that did not land |
-| `/orchestrator` | Run a pre-sliced plan unattended (rethink pending) |
-| `/retro` | Tune a repo's agent setup after a rough session |
-| `grilling` | Stress-test a plan without the domain capture (the primitive under grill-with-docs) |
-| `git-commit` | Write well-formed Conventional Commits |
-| `/pr` | Shape the PR body: visual summary, evidence, merge danger |
-| `markdown-writer` | Write prose that reads human |
-| `writing-for-agents` | Author skills; write or regenerate a project's `AGENTS.md` |
-| `/setup-pre-commit` | Install commit hooks: language-aware lint and format, tests on push, gitleaks scan |
+| Skill                | Use it to                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `/jam-with-me`       | Think out loud about a rough idea; end with an idea bundle                          |
+| `/grill-with-docs`   | Interview the idea into shape; capture terms and decisions                          |
+| `/prototype`         | Answer a design question with throwaway code                                        |
+| `/to-spec`           | Turn the session into a spec                                                        |
+| `/to-tickets`        | Slice the spec into tickets with blocking edges                                     |
+| `/issue`             | File work in a tracker (GitHub, Linear, Jira)                                       |
+| `/handoff`           | Hand a dying session to the next agent                                              |
+| `/wait-what`         | Re-pitch a message that did not land                                                |
+| `/orchestrator`      | Run a pre-sliced plan unattended (rethink pending)                                  |
+| `/retro`             | Tune a repo's agent setup after a rough session                                     |
+| `grilling`           | Stress-test a plan without the domain capture (the primitive under grill-with-docs) |
+| `git-commit`         | Write well-formed Conventional Commits                                              |
+| `/pr`                | Shape the PR body: visual summary, evidence, merge danger                           |
+| `markdown-writer`    | Write prose that reads human                                                        |
+| `writing-for-agents` | Author skills; write or regenerate a project's `AGENTS.md`                          |
+| `/setup-pre-commit`  | Install commit hooks: language-aware lint and format, tests on push, gitleaks scan  |
 
 ## Where things live
 
@@ -84,7 +84,7 @@ When a session dies mid-move and no artifact covers the work yet, `/handoff` com
 
 ## Repo layout
 
-```
+```text
 skills/            the skills — edit here
 link.sh            installer
 ATTRIBUTION.md     upstream lineage

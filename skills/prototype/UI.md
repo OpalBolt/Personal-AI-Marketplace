@@ -19,7 +19,7 @@ A UI prototype is much easier to judge when it's **butting up against the rest o
 
 The route already exists. Variants are rendered **on the same route**, gated by a `?variant=` URL search param. The existing data fetching, params, and auth all stay — only the rendering swaps.
 
-If the prototype is for something that doesn't yet have a page but *would naturally live inside one* (a new section of the dashboard, a new card on the settings screen, a new step in an existing flow) — that's still sub-shape A. Mount the variants inside the host page.
+If the prototype is for something that doesn't yet have a page but _would naturally live inside one_ (a new section of the dashboard, a new card on the settings screen, a new step in an existing flow) — that's still sub-shape A. Mount the variants inside the host page.
 
 ### Sub-shape B — a new page (last resort)
 
@@ -51,7 +51,7 @@ Variants must be **structurally different** — different layout, different info
 
 Create a single switcher component on the route:
 
-```
+```python
 # pseudo-code — adapt to the project's framework
 variant = search_params.get("variant") or "A"
 

@@ -29,8 +29,8 @@ Before asking anything else, figure out where issues live for this project. Chec
 4. **Git remote URL** — a `github.com` remote means GitHub Issues is available
 
 If the tracker is unambiguous, proceed silently. If it is unclear or multiple trackers are
-present, ask the user once: *"What issue tracker does this project use? (GitHub / Linear /
-Jira / other)"*
+present, ask the user once: _"What issue tracker does this project use? (GitHub / Linear /
+Jira / other)"_
 
 Keep the tracker in mind — you will need it at the end.
 
@@ -51,12 +51,14 @@ question at once; pick what matters most right now. After each answer, reassess:
 have enough, or is another round needed?
 
 **Keep asking until the issue has all of these:**
-- A clear problem statement and motivation (the *why*)
+
+- A clear problem statement and motivation (the _why_)
 - Defined scope (what's in, what's out)
 - Verifiable acceptance criteria (what does "done" look like?)
 - Key implementation context or open decisions surfaced
 
 **Good questions to draw from (use judgment, not a checklist):**
+
 - What problem does this solve? Who runs into this and when?
 - What should it look/feel/behave like? Any examples or references?
 - Should we use an existing package, or build it ourselves?
@@ -73,7 +75,7 @@ question, follow up on it before moving on.
 
 Once you have enough context, produce a Markdown draft using this structure:
 
-```
+```markdown
 ## Problem / Motivation
 
 Why does this matter? What problem does it solve, and for whom?
@@ -98,7 +100,7 @@ Key decisions, preferred approaches, packages to consider, constraints.
 ## Open Questions
 
 - Anything still uncertain that should be resolved during implementation
-(Omit this section if none)
+  (Omit this section if none)
 ```
 
 Show the draft to the user:
@@ -115,6 +117,7 @@ Use the right MCP tool for the detected tracker:
 ### GitHub
 
 Use `mcp__plugin_github_github__issue_write`. You need:
+
 - `owner` and `repo` — derive from the git remote (`git remote get-url origin`), or ask
 - `title` — concise, imperative ("Add progress bar to model download")
 - `body` — the full Markdown draft
@@ -123,6 +126,7 @@ Use `mcp__plugin_github_github__issue_write`. You need:
 
 Authenticate first if needed (`mcp__claude_ai_Linear__authenticate`), then use the
 appropriate Linear MCP tool. You need:
+
 - Team or project identifier — check context files, or ask
 - Title and description
 
@@ -130,6 +134,7 @@ appropriate Linear MCP tool. You need:
 
 Authenticate first if needed (`mcp__claude_ai_Atlassian__authenticate`), then use the
 appropriate Atlassian MCP tool. You need:
+
 - Project key — check context files, or ask
 - Summary (title) and description
 

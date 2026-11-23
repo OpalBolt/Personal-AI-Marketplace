@@ -18,25 +18,25 @@ dest=${1:-}
 n=${2:-5}
 
 if [ -z "$dest" ]; then
-  dest=$(mktemp -d /tmp/orchestrator-fixture-XXXXXX)
+	dest=$(mktemp -d /tmp/orchestrator-fixture-XXXXXX)
 else
-  mkdir -p "$dest"
+	mkdir -p "$dest"
 fi
 cd "$dest"
 
 git init -q
 git config user.email fixture@local
 git config user.name fixture
-printf '.scratch/\n__pycache__/\n' > .gitignore
-echo "# Fixture repo" > README.md
+printf '.scratch/\n__pycache__/\n' >.gitignore
+echo "# Fixture repo" >README.md
 git add -A && git commit -qm "chore: init fixture"
 
 i=1
 while [ "$i" -le "$n" ]; do
-  printf 'def add%s(a, b):\n    return a + b\n' "$i" > "mod$i.py"
-  i=$((i + 1))
+	printf 'def add%s(a, b):\n    return a + b\n' "$i" >"mod$i.py"
+	i=$((i + 1))
 done
-cat > checks.py <<'EOF'
+cat >checks.py <<'EOF'
 import importlib
 
 i = 1
@@ -52,7 +52,7 @@ EOF
 git add -A && git commit -qm "feat: modules and checks"
 
 mkdir -p .scratch/smoke
-cat > .scratch/smoke/plan.md <<'EOF'
+cat >.scratch/smoke/plan.md <<'EOF'
 # Smoke plan
 
 Goal: three tiny slices exercising the orchestrator loop — implement, build
@@ -62,7 +62,7 @@ Trust command: python3 checks.py
 Close-out: none.
 EOF
 
-cat > .scratch/smoke/01-greet.md <<'EOF'
+cat >.scratch/smoke/01-greet.md <<'EOF'
 # 01 — greet
 
 Goal: add a greeting helper.
@@ -76,7 +76,7 @@ command's entry point.
 Blocked by: none
 EOF
 
-cat > .scratch/smoke/02-shout.md <<'EOF'
+cat >.scratch/smoke/02-shout.md <<'EOF'
 # 02 — shout
 
 Goal: build on the seam slice 01 created.
@@ -88,7 +88,7 @@ Files in scope: mod1.py, checks.py
 Blocked by: 01-greet
 EOF
 
-cat > .scratch/smoke/03-readme.md <<'EOF'
+cat >.scratch/smoke/03-readme.md <<'EOF'
 # 03 — document
 
 Goal: document the new helpers.

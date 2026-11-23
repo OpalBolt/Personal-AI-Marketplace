@@ -41,13 +41,13 @@ renames its topic dir to `<topic>-DONE`.
 
 ## Where files live
 
-| Path | Holds |
-|---|---|
-| `.scratch/<topic>/` | `plan.md` and the `NN-*.md` slice files |
-| `.scratch/<topic>-DONE/` | a finished run — discovery ignores these |
+| Path                     | Holds                                                                     |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `.scratch/<topic>/`      | `plan.md` and the `NN-*.md` slice files                                   |
+| `.scratch/<topic>-DONE/` | a finished run — discovery ignores these                                  |
 | `.scratch/<topic>/orch/` | the run's worker specs, reviewer specs, evidence files, `final-trust.log` |
-| `skills/orchestrator/` | the skill, its scripts, catalogs, harness notes |
-| `test/orchestrator/` | the fixture generator for repeatable testing |
+| `skills/orchestrator/`   | the skill, its scripts, catalogs, harness notes                           |
+| `test/orchestrator/`     | the fixture generator for repeatable testing                              |
 
 Run scratch lives inside the topic dir, so two orchestrators on the same
 machine never share files. Topic dirs default to `.scratch/<topic>/` in the

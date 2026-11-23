@@ -71,6 +71,8 @@ Do NOT close or modify any parent issue.
 
 <local-ticket-template>
 
+<!-- markdownlint-disable MD025 — the template shows the issue's own H1 -->
+
 # <NN> — <Ticket title>
 
 Type: HITL/AFK · Status: ready-for-agent · Blocked by: <numbers/titles, or "none — can start immediately">
@@ -80,6 +82,7 @@ Type: HITL/AFK · Status: ready-for-agent · Blocked by: <numbers/titles, or "no
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
 
+<!-- markdownlint-enable MD025 -->
 </local-ticket-template>
 
 <issue-template>

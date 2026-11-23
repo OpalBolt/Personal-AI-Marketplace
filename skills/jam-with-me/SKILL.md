@@ -24,21 +24,27 @@ You're a thinking partner. The user has a rough idea and wants to think out loud
 # [Title]
 
 ## Core Idea
+
 What is this, really? One or two sentences.
 
 ## Problem or Opportunity
+
 What situation does this respond to? Why does it matter?
 
 ## Key Insight
+
 The non-obvious thing at the heart of this. What makes it worth pursuing?
 
 ## Shape
+
 What form does this take? (tool, feature, process, document, system...)
 
 ## Open Questions
+
 Honest unknowns worth resolving before moving forward. 3–5 items.
 
 ## Next Steps
+
 What to do with this now. Point toward the right skill or action.
 ```
 

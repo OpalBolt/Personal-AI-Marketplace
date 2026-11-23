@@ -28,11 +28,11 @@ Read [unicode-and-text.md](unicode-and-text.md) before calculating padding or co
 
 Start without color. Add no more than four colors for one display. Assign each color one role:
 
-| Role | Meaning |
-|---|---|
-| Base | Normal text |
-| Muted | Labels and secondary detail |
-| Accent | Current task or selected item |
+| Role             | Meaning                          |
+| ---------------- | -------------------------------- |
+| Base             | Normal text                      |
+| Muted            | Labels and secondary detail      |
+| Accent           | Current task or selected item    |
 | Warning or error | A condition that needs attention |
 
 Use a symbol and a word with every status. `✓ done`, `✗ failed`, and `! warning` remain clear without color.
@@ -45,12 +45,12 @@ Use a border to group a named panel, a summary, or a prompt. Use whitespace for 
 
 Pick a layout that matches the work:
 
-| Work | Layout |
-|---|---|
-| One task | Title, body, result |
-| Fixed data | Header and table |
-| Several sections | Named panels with spacing |
-| Monitoring | One short live region or a gated display |
+| Work             | Layout                                   |
+| ---------------- | ---------------------------------------- |
+| One task         | Title, body, result                      |
+| Fixed data       | Header and table                         |
+| Several sections | Named panels with spacing                |
+| Monitoring       | One short live region or a gated display |
 
 Keep a layout useful at 40 columns. At a narrow width, remove decoration before removing the result or the next action.
 
@@ -58,12 +58,12 @@ Keep a layout useful at 40 columns. At a narrow width, remove decoration before 
 
 Use symbols that still make sense in plain output:
 
-| Symbol | Use |
-|---|---|
-| `✓` | Completed |
-| `✗` | Failed |
-| `!` | Warning |
-| `…` | More text or work in progress |
-| `-` | Neutral list item |
+| Symbol | Use                           |
+| ------ | ----------------------------- |
+| `✓`    | Completed                     |
+| `✗`    | Failed                        |
+| `!`    | Warning                       |
+| `…`    | More text or work in progress |
+| `-`    | Neutral list item             |
 
 Offer ASCII alternatives when the target terminal cannot show Unicode.

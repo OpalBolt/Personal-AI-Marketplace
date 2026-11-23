@@ -15,14 +15,14 @@ slug=$(basename "${slice%.md}")
 slug=${slug#*-}
 
 if [ -n "${TRUST_CMD:-}" ]; then
-  check="Self-check: \`cd $repo && $TRUST_CMD\` must pass (baseline: all green)."
+	check="Self-check: \`cd $repo && $TRUST_CMD\` must pass (baseline: all green)."
 else
-  check="No trust command for this repo. Verify your change another way and say how."
+	check="No trust command for this repo. Verify your change another way and say how."
 fi
 
 mkdir -p "$topic/orch"
 out="$topic/orch/$slug.worker.md"
-cat > "$out" <<EOT
+cat >"$out" <<EOT
 # Worker spec — $slug
 
 Repo: $repo. Work only in this repo.
@@ -31,10 +31,10 @@ Repo: $repo. Work only in this repo.
 $(cat "$slice")
 
 ## Implementation notes from the orchestrator
-$( [ -n "$notes" ] && cat "$notes" || echo "(none)")
+$([ -n "$notes" ] && cat "$notes" || echo "(none)")
 
 ## Context to read first
-$( [ -n "${PLAN_DOC:-}" ] && echo "- $PLAN_DOC — the overall plan this slice belongs to." )
+$([ -n "${PLAN_DOC:-}" ] && echo "- $PLAN_DOC — the overall plan this slice belongs to.")
 - The files the notes name, and the code you will change. Follow existing patterns.
 
 ## Rules

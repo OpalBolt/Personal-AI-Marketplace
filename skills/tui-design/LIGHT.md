@@ -21,15 +21,15 @@ Verify with [references/testing.md](references/testing.md) and [references/revie
 1. **Write the transcript.** Mock start, progress, result, and failure as plain text. Include every reachable state from [references/states.md](references/states.md).
 2. **Choose one form per moment:**
 
-   | Moment | Form |
-   |---|---|
-   | Short status | One line with a symbol and word |
-   | Known steps | Progress bar with a count |
-   | Unknown wait | Spinner with a label that names the work |
-   | Parallel items | Live table with one row per item |
+   | Moment                   | Form                                                 |
+   | ------------------------ | ---------------------------------------------------- |
+   | Short status             | One line with a symbol and word                      |
+   | Known steps              | Progress bar with a count                            |
+   | Unknown wait             | Spinner with a label that names the work             |
+   | Parallel items           | Live table with one row per item                     |
    | Monitoring without input | Live bordered display, only if the gate below passes |
-   | Needs one answer | One-shot prompt |
-   | End of run | Summary and result line, then exit |
+   | Needs one answer         | One-shot prompt                                      |
+   | End of run               | Summary and result line, then exit                   |
 
 3. **Build** with [references/rich-python.md](references/rich-python.md) or [references/lipgloss-go.md](references/lipgloss-go.md).
 4. **Add the plain path.** With stdout piped, print readable lines without escape codes or animation. A prompt must use a flag or default, or fail clearly without waiting.

@@ -12,8 +12,8 @@ excludes=()
 for p in "$@"; do excludes+=(":!$p"); done
 git add -A -- . "${excludes[@]}"
 if git diff --cached --quiet; then
-  echo "nothing to commit"
-  exit 0
+	echo "nothing to commit"
+	exit 0
 fi
 git commit -q -m "$msg"
 git rev-parse --short HEAD

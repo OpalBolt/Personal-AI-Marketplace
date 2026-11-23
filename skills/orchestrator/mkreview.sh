@@ -11,7 +11,7 @@ slug=${slug#*-}
 ev="$topic/orch/$slug.evidence.md"
 out="$topic/orch/$slug.review.md"
 
-cat > "$out" <<EOT
+cat >"$out" <<EOT
 # Review spec — $slug
 
 Repo: $repo. You are read-only: you judge, you never edit.

@@ -67,4 +67,5 @@ For runbooks, safety text, and error messages: cap every sentence at 20 words, n
 Write only the requested text. No preamble, no summary, no closing remarks.
 
 ---
+
 Rules adapted from ASD-STE100 Simplified Technical English. Free official standard (do not paste it in full; it is copyrighted): <https://asd-ste100.org>

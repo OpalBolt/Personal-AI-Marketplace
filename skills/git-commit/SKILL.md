@@ -76,6 +76,7 @@ Do not branch, do not ask again mid-run.
 Format: `type(scope): description #issue`
 
 Rules:
+
 - **type** must be exactly one of: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`,
   `chore`, `ci`, `build` — no other values.
 - **scope** is optional. Use it when it meaningfully narrows the context (e.g., `feat(auth):`,
@@ -86,7 +87,8 @@ Rules:
 - The entire subject line must be **72 characters or fewer**. Count them. Shorten if needed.
 
 Examples:
-```
+
+```text
 feat(auth): add JWT refresh token rotation #42
 fix(api): handle nil pointer in user lookup #87
 chore: upgrade Go toolchain to 1.23 #101
@@ -107,7 +109,7 @@ Keep body lines under 72 characters.
 
 ### Full example
 
-```
+```text
 fix(api): return 404 when resource is soft-deleted #88
 
 Soft-deleted records were being returned in GET responses, leaking

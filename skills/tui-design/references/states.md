@@ -6,7 +6,7 @@ Every Light run needs a useful line for each state it can reach. The line should
 
 Explain what is missing and name the next action.
 
-Example: `No records found. Add one with `tool create`.`
+Example: ``No records found. Add one with `tool create`.``
 
 A blank table is not an empty state. A filtered empty result should name the filter and suggest how to change it.
 
