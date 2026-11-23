@@ -12,7 +12,7 @@ Markdown skills and shell scripts, no build step. `link.sh` stages `skills/` and
 ## Boundaries
 ### ✅ Always
 - Write Conventional Commits (`feat(scope):`, `fix(scope):`, `refactor:`)
-- Run `./link.sh` after adding, renaming, or removing a skill or agent
+- After adding, renaming, or removing a skill or agent, ask the user to run `./link.sh` — the sandbox cannot write `~/.config/agents`, so the agent cannot run it
 
 ### ⚠️ Ask first
 - Add a new skill or agent
