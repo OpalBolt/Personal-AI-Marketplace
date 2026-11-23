@@ -67,6 +67,7 @@ When a session dies mid-move and no artifact covers the work yet, `/handoff` com
 | `/pr` | Shape the PR body: visual summary, evidence, merge danger |
 | `markdown-writer` | Write prose that reads human |
 | `writing-for-agents` | Author skills; write or regenerate a project's `AGENTS.md` |
+| `/setup-pre-commit` | Install commit hooks: language-aware lint and format, tests on push, gitleaks scan |
 
 ## Where things live
 

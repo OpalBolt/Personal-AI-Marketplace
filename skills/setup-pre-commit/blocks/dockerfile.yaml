@@ -1,0 +1,7 @@
+  - repo: local
+    hooks:
+      - id: hadolint
+        name: hadolint (podman)
+        entry: bash .pre-commit-hooks/hadolint.sh
+        language: system
+        types: [dockerfile]

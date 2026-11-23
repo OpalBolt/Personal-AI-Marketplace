@@ -1,0 +1,14 @@
+  - repo: local
+    hooks:
+      - id: terraform-fmt
+        name: terraform fmt
+        entry: terraform fmt
+        language: system
+        files: \.tf$
+      - id: terraform-validate
+        name: terraform validate
+        entry: terraform validate
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

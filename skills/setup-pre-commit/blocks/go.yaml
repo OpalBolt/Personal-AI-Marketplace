@@ -1,0 +1,23 @@
+  - repo: local
+    hooks:
+      # not TekWizely's go-fmt: it runs gofmt -l -d, so a -w fix still exits 1
+      - id: gofmt
+        name: gofmt
+        entry: gofmt -w
+        language: system
+        types: [go]
+        exclude: (^|/)vendor/
+      - id: go-vet
+        name: go vet
+        entry: go vet ./...
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      - id: go-test
+        name: go test
+        entry: go test ./...
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

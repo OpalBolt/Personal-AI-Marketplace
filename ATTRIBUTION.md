@@ -17,6 +17,7 @@ Adapted skills live in `skills/`; this file is the single record of what came fr
 | retro | retro | standards doc generalized (CODING_STANDARDS.md, CONTRIBUTING.md, or the steering file's code-style section); CLAUDE.md folded in as a steering-file alias; session sources made harness-neutral (logs where kept, diff, scratch artifacts); picked candidates applied in-session |
 | wait-what | wait-what | GLOSSARY.md → CONTEXT.md; glossary-map indirection dropped (single-glossary convention) |
 | grilling (question wording) | grilling | "yes accepts the recommended answer" wording and fresh-context-window sub-agent dispatch absorbed |
+| setup-pre-commit | setup-pre-commit | JS-only husky/lint-staged/prettier setup replaced by a language-aware installer: per-language blocks assembled by script, commit stage vs pre-push stage split (typecheck and tests moved to push), podman secret scanning via wrapper scripts, pin-freshness check added |
 | pr | pr (originally Humanlayer's show-me by Dex Horthy) | body adopted near-verbatim — template, full example menu, guidance, S/A-tier evidence, merge-danger wording; house touches only: frontmatter, Closes line + its branch-name source note, GLOSSARY.md → CONTEXT.md; procedure dropped — git-commit's warn-and-branch and branch naming carry it |
 
 ## [pageton/tui-design-skill](https://github.com/pageton/tui-design-skill)

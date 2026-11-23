@@ -25,6 +25,10 @@ selftest() {
 }
 
 selftest bash skills/orchestrator/worktree.sh --selftest
+selftest bash skills/setup-pre-commit/scripts/assemble.sh --selftest
+selftest bash skills/setup-pre-commit/scripts/gitleaks.sh --selftest
+selftest bash skills/setup-pre-commit/scripts/hadolint.sh --selftest
+selftest bash skills/setup-pre-commit/scripts/pin-check.sh --selftest
 for f in skills/retro/*/session.py skills/orchestrator/pi/canary.py; do
   selftest python3 "$f" --selftest
 done

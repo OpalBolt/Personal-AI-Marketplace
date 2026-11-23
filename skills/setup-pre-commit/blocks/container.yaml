@@ -1,0 +1,27 @@
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (staged)
+        entry: bash .pre-commit-hooks/gitleaks.sh
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+      - id: gitleaks-push
+        name: gitleaks (pushed commits)
+        entry: bash .pre-commit-hooks/gitleaks.sh --push
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+      - id: gitleaks-history
+        name: gitleaks (full history)
+        entry: bash .pre-commit-hooks/gitleaks.sh --history
+        language: system
+        pass_filenames: false
+        stages: [manual]
+      - id: pin-check
+        name: pin check (image tags)
+        entry: bash .pre-commit-hooks/pin-check.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [manual]

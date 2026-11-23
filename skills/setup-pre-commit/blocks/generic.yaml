@@ -1,0 +1,9 @@
+  - repo: local
+    hooks:
+      # git does this itself; it also flags leftover conflict markers
+      - id: whitespace
+        name: whitespace and conflict markers
+        entry: git diff --cached --check
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]

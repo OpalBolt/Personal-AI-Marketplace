@@ -1,0 +1,8 @@
+  - repo: local
+    hooks:
+      # node_modules/.bin, not npx: the tool is the one the project installed
+      - id: eslint
+        name: eslint
+        entry: node_modules/.bin/eslint --max-warnings=0
+        language: system
+        types_or: [javascript, jsx, ts, tsx]

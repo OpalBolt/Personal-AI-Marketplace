@@ -1,8 +1,8 @@
 # Personal-AI-Marketplace
 
 Skills and agents shared across AI tools via `link.sh`. This glossary fixes the
-language of the orchestrator pattern so skills, agent prompts, and docs use one
-word per concept.
+language shared by the skills and the orchestrator pattern so skills, agent
+prompts, and docs use one word per concept.
 
 ## Language
 
@@ -128,6 +128,28 @@ that harness's `HARNESS.md` and harness scripts. A skill stays generic;
 every harness fact lives in its harness dir. A harness without one uses
 the fallback the skill names.
 _Avoid_: tool dir, platform folder
+
+## Pre-commit
+
+**Block**:
+A per-language YAML fragment in `setup-pre-commit` holding the hooks for one
+language. The assembler unions blocks into a repo's single
+`.pre-commit-config.yaml`; no one hand-edits that file.
+_Avoid_: preset, template, profile
+
+**Pin**:
+The exact version a hook is locked to — a `rev:` for a framework hook, an image
+tag for a container hook. `pre-commit autoupdate` bumps `rev:`s; the pin check
+reports image tags. Nothing bumps both.
+_Avoid_: version, lock
+
+**Container hook**:
+A hook whose tool runs through podman from a wrapper script, because
+pre-commit's `docker_image` language hardcodes the `docker` binary. gitleaks
+and hadolint are container hooks.
+_Avoid_: docker hook, docker_image hook
+
+## Presentation
 
 **Light tier**:
 Terminal presentation for a running app, in the `tui-design` skill. Output
