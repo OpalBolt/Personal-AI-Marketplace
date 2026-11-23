@@ -21,8 +21,30 @@ def munge(path):
     return "--" + path.strip("/").replace("/", "-") + "--"
 
 
+def sessions_root():
+    return os.environ.get("PI_CODING_AGENT_SESSION_DIR",
+                          os.path.expanduser("~/.pi/agent/sessions"))
+
+
 def sessions_dir(repo):
-    return os.path.expanduser(f"~/.pi/agent/sessions/{munge(repo)}")
+    return os.path.join(sessions_root(), munge(repo))
+
+
+def all_session_files():
+    """Newest-first across every repo dir. The repo each file belongs to is
+    its header cwd (first line), not the munged dir name."""
+    files = []
+    for d in glob.glob(os.path.join(sessions_root(), "--*--")):
+        files += glob.glob(os.path.join(d, "*.jsonl"))
+    return sorted(files, key=os.path.getmtime, reverse=True)
+
+
+def header_repo(path):
+    try:
+        with open(path) as f:
+            return (json.loads(f.readline()).get("cwd") or "-")
+    except (OSError, ValueError):
+        return "-"
 
 
 def to_dt(iso):
@@ -106,6 +128,7 @@ def collect(path):
 
     lines = [
         f"session: {os.path.abspath(path)}",
+        f"repo: {(header or {}).get('cwd') or '-'}",
         f"title: {title or '-'}",
         f"started={started} duration_s={duration} models={','.join(models) or '?'}",
         f"turns={turns} messages={len(msgs)} calls={len(calls)} errors={errors}",
@@ -125,6 +148,24 @@ def collect(path):
     if big:
         lines.append("bigouts: " + " ".join(f"{n}={s // 1000}k" for n, s in big))
     return lines
+
+
+def list_all():
+    for path in all_session_files():
+        sid = os.path.basename(path).split("_", 1)[1][:8]
+        raw = open(path, errors="replace").read()
+        turns = raw.count('"role":"user"')
+        name = ""
+        for line in reversed(raw.splitlines()):
+            if '"session_info"' in line:
+                try:
+                    name = json.loads(line).get("name") or ""
+                except ValueError:
+                    pass
+                if name:
+                    break
+        stamp = os.path.basename(path).split("_")[0][:16].replace("T", " ")
+        print(f"{stamp}  {sid}  {turns:>4} turns  {name or '-'}  [{header_repo(path)}]")
 
 
 def list_sessions(repo):
@@ -179,11 +220,30 @@ def selftest():
     out = collect(path)
     os.unlink(path)
     joined = "\n".join(out)
-    for want in ["title: fixture", "turns=1 messages=4 calls=3 errors=1",
+    for want in ["repo: /x", "title: fixture", "turns=1 messages=4 calls=3 errors=1",
                  "tokens_in=10 tokens_out=5 tokens_cache=100 cost=0.01",
                  "models=m/1", "duration_s=8",
                  "tools: read=2 bash=1", "repeats: read=1", "bigouts: read=9k"]:
         assert want in joined, f"missing {want!r} in:\n{joined}"
+    # cross-repo walk over a two-repo temp tree
+    import tempfile
+    import time
+    with tempfile.TemporaryDirectory() as root:
+        os.environ["PI_CODING_AGENT_SESSION_DIR"] = root
+        for repo, sid in [("/repo/a", "aaa1"), ("/repo/b", "bbb1")]:
+            d = os.path.join(root, munge(repo))
+            os.makedirs(d)
+            with open(os.path.join(d, f"2026-01-01T10-00-00Z_{sid}-1111.jsonl"), "w") as f:
+                f.write(json.dumps({"type": "session", "cwd": repo}) + "\n")
+        time.sleep(0.01)
+        d = os.path.join(root, munge("/repo/a"))
+        with open(os.path.join(d, "2026-01-01T11-00-00Z_aaa2-2222.jsonl"), "w") as f:
+            f.write(json.dumps({"type": "session", "cwd": "/repo/a"}) + "\n")
+        files = [os.path.basename(p) for p in all_session_files()]
+        assert files[0].startswith("2026-01-01T11"), files
+        assert len(files) == 3, files
+        repos = {header_repo(p) for p in all_session_files()}
+        assert repos == {"/repo/a", "/repo/b"}, repos
     print("ok")
 
 
@@ -195,7 +255,20 @@ listing = False
 if args and args[0] == "-l":
     listing = True
     args = args[1:]
-repo = os.path.abspath(args[0]) if args else os.getcwd()
+repo = args[0] if args else None
+if repo == "all":
+    if listing:
+        list_all()
+        sys.exit()
+    sid = args[1] if len(args) > 1 else None
+    files = all_session_files()
+    if sid:
+        files = [p for p in files if sid in os.path.basename(p)]
+    if not files:
+        sys.exit("session: no sessions found" + (f" matching {sid}" if sid else ""))
+    print("\n".join(collect(files[0])))
+    sys.exit()
+repo = os.path.abspath(repo) if repo else os.getcwd()
 if listing:
     list_sessions(repo)
     sys.exit()

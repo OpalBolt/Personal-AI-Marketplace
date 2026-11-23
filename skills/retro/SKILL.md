@@ -21,7 +21,9 @@ The user asked for a **retrospective**. You suggest improvements to the coding a
    harness's `session.py` (in the harness dir next to this skill). Default:
    the newest session of this repo; `-l` lists sessions (pipe it through
    `head -n` for "latest 10"; one run per session then); an argument selects
-   one by id. It prints a **facts block** — counts, tokens, a per-tool table,
+   one by id. Across repos: `all` in place of the repo dir — `-l all` lists
+   every repo's sessions and each facts block carries a `repo:` line, so
+   cross-repo recurrence can point at the global steering file or skills. It prints a **facts block** — counts, tokens, a per-tool table,
    anomalies. The numbers are the floor, not the findings: read the raw
    session log it names for the narrative, plus the diff, the commits, and
    any scratch artifacts the session left. No session named? Default to the

@@ -39,12 +39,16 @@ def rows(conn, sql, args=()):
 
 
 def row_session(conn, repo, sid):
+    # repo "all" surveys every repo; the facts block carries repo: anyway
+    where, args_ = "parent_id IS NULL", []
+    if repo and repo != "all":
+        where += " AND directory = ?"
+        args_.append(repo)
     if sid:
-        return rows(conn, "SELECT * FROM session WHERE id LIKE ? "
-                          "AND parent_id IS NULL ORDER BY time_updated DESC",
-                    (f"%{sid}%",))
-    return rows(conn, "SELECT * FROM session WHERE directory = ? "
-                      "AND parent_id IS NULL ORDER BY time_updated DESC", (repo,))
+        where += " AND id LIKE ?"
+        args_.append(f"%{sid}%")
+    return rows(conn, f"SELECT * FROM session WHERE {where} "
+                      "ORDER BY time_updated DESC", tuple(args_))
 
 
 def collect(conn, s):
@@ -81,6 +85,7 @@ def collect(conn, s):
                                        if s["model"] else "?")
     lines = [
         f"session: {sid}  db: {db_path()}",
+        f"repo: {s['directory'] or '-'}",
         f"title: {s['title'] or '-'}",
         f"started={started} duration_s={duration} models={','.join(models) or model}",
         f"turns={turns} messages={len(msgs)} calls={len(calls)} errors={errors}",
@@ -128,8 +133,10 @@ def selftest():
                                             "output": "x" * 9000 if tool == "read"
                                             else "err"}}),))
     s = row_session(conn, "/x", None)[0]
+    s_all = row_session(conn, "all", None)
+    assert len(s_all) == 1, s_all
     joined = "\n".join(collect(conn, s))
-    for want in ["title: fixture", "turns=1 messages=2 calls=3 errors=1",
+    for want in ["repo: /x", "title: fixture", "turns=1 messages=2 calls=3 errors=1",
                  "tokens_in=100 tokens_out=20 tokens_cache=35 cost=0.5",
                  "duration_s=600", "tools: read=2 bash=1", "repeats: read=1",
                  "bigouts: read=9k"]:
@@ -145,7 +152,9 @@ listing = False
 if args and args[0] == "-l":
     listing = True
     args = args[1:]
-repo = os.path.abspath(args[0]) if args else os.getcwd()
+repo = args[0] if args else os.getcwd()
+if repo != "all":
+    repo = os.path.abspath(repo)
 sid = args[1] if len(args) > 1 else None
 path = db_path()
 if not os.path.exists(path):
@@ -156,7 +165,7 @@ if listing:
     for s in found[:15]:
         stamp = time.strftime("%Y-%m-%d %H:%M",
                               time.localtime((s["time_updated"] or 0) / 1000))
-        print(f"{stamp}  {s['id'][:12]}  {s['title'] or '-'}")
+        print(f"{stamp}  {s['id'][:12]}  {s['title'] or '-'}  [{s['directory']}]")
     sys.exit()
 if not found:
     sys.exit(f"session: no opencode session found for {repo}"

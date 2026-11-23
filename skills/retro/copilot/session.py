@@ -31,6 +31,20 @@ def find_logs(repo):
     return sorted(logs, key=os.path.getmtime, reverse=True)
 
 
+def find_all_logs():
+    return sorted(glob.glob(os.path.join(ROOT, "*", "events.jsonl")),
+                  key=os.path.getmtime, reverse=True)
+
+
+def log_repo(path):
+    try:
+        with open(path) as f:
+            head = json.loads(f.readline())
+        return head.get("data", {}).get("context", {}).get("cwd") or "-"
+    except (OSError, ValueError, AttributeError):
+        return "-"
+
+
 def collect(path):
     events = []
     with open(path) as f:
@@ -55,6 +69,7 @@ def collect(path):
     turns = sum(1 for e in main if str(e.get("type", "")).startswith("user"))
     lines = [
         f"session: {os.path.abspath(path)}",
+        f"repo: {log_repo(path)}",
         f"title: {os.path.basename(os.path.dirname(path))}",
         f"started={started} duration_s=? models=?",
         f"turns={turns or '?'} messages=? calls={len(calls)} errors=?",
@@ -92,7 +107,7 @@ def selftest():
     out = collect(path)
     os.unlink(path)
     joined = "\n".join(out)
-    for want in ["calls=2", "tools: read=2", "repeats: read=1", "turns=1"]:
+    for want in ["repo: /x", "calls=2", "tools: read=2", "repeats: read=1", "turns=1"]:
         assert want in joined, f"missing {want!r} in:\n{joined}"
     assert "edit" not in joined.split("tools:", 1)[1], "sub-agent call leaked in"
     print("ok")
@@ -102,21 +117,26 @@ args = sys.argv[1:]
 if args == ["--selftest"]:
     selftest()
     sys.exit()
+repo = args[0] if args else None
 listing = False
 if args and args[0] == "-l":
     listing = True
     args = args[1:]
-repo = os.path.abspath(args[0]) if args else os.getcwd()
+    repo = args[0] if args else None
+if repo == "all":
+    logs = find_all_logs()
+else:
+    repo = os.path.abspath(repo) if repo else os.getcwd()
+    logs = find_logs(repo)
 sid = args[1] if len(args) > 1 else None
-logs = find_logs(repo)
 if sid:
     logs = [p for p in logs if sid in p]
 if listing:
     for path in logs:
-        stamp = os.path.getmtime(path)
         import time
-        print(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(stamp))}  "
-              f"{os.path.basename(os.path.dirname(path))[:12]}  {path}")
+        print(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(path)))}  "
+              f"{os.path.basename(os.path.dirname(path))[:12]}  "
+              f"[{log_repo(path)}]  {path}")
     sys.exit()
 if not logs:
     sys.exit(f"session: no copilot session found for {repo}"

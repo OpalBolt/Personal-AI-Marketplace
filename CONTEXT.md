@@ -117,7 +117,9 @@ the default mode prints a **facts block** — identity (path, started,
 duration, models), usage (turns, messages, calls, tokens, cost, errors),
 a per-tool table, anomalies (identical repeated calls, biggest outputs) —
 for the newest session of the repo cwd (Pi: the running session); `-l`
-lists sessions by recency. Numbers only; findings stay with the agent.
+lists sessions by recency; `all` in place of the repo dir surveys every
+repo, and every facts block carries a `repo:` line. Numbers only; findings
+stay with the agent.
 _Avoid_: log parser, telemetry script
 
 **Harness dir**:
