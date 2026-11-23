@@ -1,7 +1,9 @@
   - repo: local
     hooks:
+      # hadolint via mise: user-space install, no container runtime needed;
+      # the version sits here — the one pin in the config, bump in place.
       - id: hadolint
-        name: hadolint (podman)
-        entry: bash .pre-commit-hooks/hadolint.sh
+        name: hadolint (mise)
+        entry: mise x hadolint@2.15.1 -- hadolint --failure-threshold warning
         language: system
         types: [dockerfile]
