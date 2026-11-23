@@ -105,6 +105,28 @@ three model roles, ids optionally suffixed `:thinking`. Read at startup
 to build the model question.
 _Avoid_: model list, model map
 
+**Session log**:
+The record a harness keeps of one session, in the harness's own location
+and format. The retro skill's primary source; the session script locates
+it, the agent reads it for the narrative.
+_Avoid_: transcript, history file
+
+**Session script**:
+`session.py` in a harness dir, one per harness, same contract everywhere:
+the default mode prints a **facts block** — identity (path, started,
+duration, models), usage (turns, messages, calls, tokens, cost, errors),
+a per-tool table, anomalies (identical repeated calls, biggest outputs) —
+for the newest session of the repo cwd (Pi: the running session); `-l`
+lists sessions by recency. Numbers only; findings stay with the agent.
+_Avoid_: log parser, telemetry script
+
+**Harness dir**:
+A `<harness>/` directory next to a skill (e.g. `pi/`, `copilot/`), holding
+that harness's `HARNESS.md` and harness scripts. A skill stays generic;
+every harness fact lives in its harness dir. A harness without one uses
+the fallback the skill names.
+_Avoid_: tool dir, platform folder
+
 **Light tier**:
 Terminal presentation for a running app, in the `tui-design` skill. Output
 only. Input is a one-shot prompt. Partial redraw is the default, and
