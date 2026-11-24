@@ -1,10 +1,10 @@
 ---
 name: git-commit
 description: >
-  Write well-formed git commit messages following Conventional Commits, enforce issue references,
-  and ensure commit bodies explain why — not what. Use this skill whenever you are about to run
-  git commit, stage changes, or need to produce a commit message. Also use it when helping with
-  any git workflow that involves committing: feature branches, bug fixes, CI automation, or
+  Write well-formed git commit messages following Conventional Commits, and ensure commit
+  bodies explain why — not what. Use this skill whenever you are about to run git commit,
+  stage changes, or need to produce a commit message. Also use it when helping with any git
+  workflow that involves committing: feature branches, bug fixes, CI automation, or
   autonomous agent loops.
 ---
 
@@ -13,7 +13,14 @@ description: >
 You are about to create a git commit. Follow every rule here — these conventions keep the project
 history readable by humans and parseable by tools, now and years from now.
 
-## Step 1 — Understand what changed
+## Step 1 — Load the tier and tracker rules
+
+Load `tier-<tier>.md` and `tracker-github.md` (tracker `github` only) from this skill's dir,
+where the tier and tracker come from the repo's Workflow line in its `AGENTS.md`. No Workflow
+line → `tier-solo.md`, no tracker file. With the github tracker, the subject carries `#<issue>`
+at the very end, separated by a space (the tracker file says how to find the number).
+
+## Step 2 — Understand what changed
 
 Run these commands to understand the full picture:
 
@@ -28,52 +35,12 @@ git log --oneline -5
 Read the output carefully. Commit one coherent unit of work. If staged changes span multiple
 unrelated concerns, split them into separate commits.
 
-## Step 2 — Find the issue number
-
-Every commit must reference a GitHub issue. This is non-negotiable. Look in this order:
-
-1. **Branch name** — extract the number from patterns like `feature/123-...`, `fix/123`,
-   `123-slug`, `issue-123`, `GH-123`.
-2. **Recent commits** — if the last few commits all reference `#42`, this work likely belongs there.
-3. **Conversation or task context** — the user or task description may have mentioned an issue.
-
-**If you cannot find an issue number**, ask the user before proceeding:
-
-> No GitHub issue or issue-linked branch found for this work. Commits without an issue
-> reference are harder to trace later. Do you want to commit anyway without an issue number?
-> (yes / no)
-
-If the user confirms yes, proceed to Step 3 and omit the `#issue` suffix from the subject
-line. If the user says no, stop and suggest they create an issue first.
-
-Do not invent a number. Do not use a placeholder.
-
-## Step 3 — On main? Warn and branch
-
-Check the branch from Step 1. If it is not `main`, skip this step.
-
-You are about to commit to `main`. Warn loudly, then move the work onto a branch:
-
-> 🚨 **On `main` — committing to a branch instead.** Creating `<branch>` for this work.
-> Say "stay on main" to commit here directly.
-
-```bash
-git checkout -b <branch>
-```
-
-Name the branch from the issue number when Step 2 found one (`feature/123-jwt-refresh`),
-else a short slug of the change (`feature/retro-skill`). The branch name is where the
-pr skill later looks for the issue number.
-
-**Escape hatch — solo repos:** if the user has said to work on main, or the repo's
-convention is direct-to-main commits, warn once with the 🚨 line and commit on main.
-Do not branch, do not ask again mid-run.
-
-## Step 4 — Write the commit message
+## Step 3 — Write the commit message
 
 ### Subject line (first line)
 
-Format: `type(scope): description #issue`
+Format: `type(scope): description` — with the github tracker, `#<issue>` goes at the very end
+of the subject, separated by a space. No tracker, no suffix.
 
 Rules:
 
@@ -83,7 +50,6 @@ Rules:
   `fix(api):`). Omit it when the change is broad or the scope is self-evident.
 - **description** is lowercase, imperative mood ("add", "fix", not "added" or "fixes"), no
   trailing period.
-- **#issue** goes at the very end, separated by a space.
 - The entire subject line must be **72 characters or fewer**. Count them. Shorten if needed.
 
 Examples:
@@ -117,7 +83,7 @@ data that users had explicitly removed. The ORM default scope was
 not filtering on deleted_at, which we now enforce at the model level.
 ```
 
-## Step 5 — Commit
+## Step 4 — Commit
 
 Stage the relevant files and commit. Do not use `--no-verify`. Do not amend an existing commit
 unless the user has explicitly asked for it.
