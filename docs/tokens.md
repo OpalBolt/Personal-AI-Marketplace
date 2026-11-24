@@ -14,10 +14,10 @@ Scoped tokens only. Agents get exactly three permissions:
 - **pull requests** — read and write, to open and comment
 - **issues** — write, to create, refine and comment
 
-Nothing else. No merge rights, no admin, no workflow scope. Humans
-merge; agents never do. With these permissions a token cannot merge a
-PR, close or delete an issue, or touch repo settings, no matter what an
-agent is asked to do.
+Nothing else. Humans merge; agents never do. The token cannot touch
+repo settings, run workflows, or delete an issue. Merging into `main`
+is stopped by branch protection, not the token; agents never close an
+issue because that is the rule, not a limit of the scope.
 
 ## Two routes
 
