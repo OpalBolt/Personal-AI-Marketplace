@@ -11,9 +11,13 @@ Every hook runs a tool the repo already has. pre-commit orchestrates; it never d
 
 ## What the target repo gets
 
-- `.pre-commit-config.yaml` — blocks for every language the repo uses, unioned when it is polyglot.
+- `.pre-commit-config.yaml` — the skill's output, regenerated on every run: blocks
+  for every language the repo uses, unioned when it is polyglot, with the skill
+  version stamped in the header.
 - `.markdownlint-cli2.jsonc` — only when markdown is present and no config exists yet.
-- `.pre-commit-extra.yaml` — optional, repo-written: hooks that only make sense in that one repo (e.g. its own test script). The assembler indents it under `repos:`, so `--force` keeps it and the file stays valid YAML on its own.
+- `.pre-commit-extra.yaml` — the repo's own, always kept: hooks that only make
+  sense in that one repo (e.g. its own test script). The assembler indents it
+  under `repos:`, and the file stays valid YAML on its own.
 
 The commit stage runs staged-only formatters and fast linters plus a staged secret scan. The push stage runs repo-wide typecheck and tests plus a scan of the pushed commits. Full-history scanning is a `manual`-stage hook.
 
@@ -38,7 +42,15 @@ The commit stage runs staged-only formatters and fast linters plus a staged secr
 
 Run `bash <this skill's dir>/scripts/assemble.sh -C <repo>`.
 
-It detects languages from repo markers, writes the config, copies the wrappers, and finishes with `pre-commit validate-config`. Read its summary back to the user: which languages it found and which hooks are now active.
+It detects languages from repo markers, writes the config, and finishes with
+`pre-commit validate-config`. Read its summary back to the user: which
+languages it found, which hooks are now active, and whether the config was
+updated or already unchanged.
+
+Rerunning is safe and needs no `--force`: the assembler regenerates the whole
+config and writes only when it differs, so an up-to-date repo stays
+byte-identical (mtime untouched) and a skill update lands on the next run.
+`--force` rewrites without comparing. Rerun it after any skill update.
 
 Done when `pre-commit validate-config` passes.
 
@@ -53,6 +65,13 @@ Done when `.git/hooks/pre-commit` and `.git/hooks/pre-push` exist.
 `pre-commit run --all-files` and report what it rewrote, what failed, and every tool it could not find. Stop there — leave the commit to the user's own commit workflow.
 
 Done when every hook has passed, or its missing tool is named for the user to install.
+
+### 4. Report
+
+End by naming what the owner must run by hand: every tool from the table above
+missing on PATH (Verify already named them), `pre-commit install` when the
+hooks are absent, and the `pre-commit run --all-files` failures that belong to
+the owner's code, not the config.
 
 ## Reference
 
