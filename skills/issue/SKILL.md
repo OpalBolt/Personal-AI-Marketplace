@@ -20,19 +20,8 @@ create the issue when it's genuinely worth making.
 
 ## Step 1 — Detect the tracker
 
-Before asking anything else, figure out where issues live for this project. Check in order:
-
-1. **CLAUDE.md or any `.claude/*.md` files** — look for mentions of GitHub, Linear, Jira,
-   project keys, or tracker URLs
-2. **`.github/` directory** — its presence strongly implies GitHub Issues
-3. **`package.json`, `pyproject.toml`, `go.mod`** — repo metadata sometimes includes tracker links
-4. **Git remote URL** — a `github.com` remote means GitHub Issues is available
-
-If the tracker is unambiguous, proceed silently. If it is unclear or multiple trackers are
-present, ask the user once: _"What issue tracker does this project use? (GitHub / Linear /
-Jira / other)"_
-
-Keep the tracker in mind — you will need it at the end.
+Read the repo's Workflow line in its `AGENTS.md`: tracker `github` or `scratch`;
+no line → `scratch`. Keep the tracker in mind — you will need it at the end.
 
 ## Step 2 — Understand the rough idea
 
@@ -112,37 +101,4 @@ Apply any edits. Get a clear yes before proceeding.
 
 ## Step 5 — Create the issue
 
-Use the right MCP tool for the detected tracker:
-
-### GitHub
-
-Use `mcp__plugin_github_github__issue_write`. You need:
-
-- `owner` and `repo` — derive from the git remote (`git remote get-url origin`), or ask
-- `title` — concise, imperative ("Add progress bar to model download")
-- `body` — the full Markdown draft
-
-### Linear
-
-Authenticate first if needed (`mcp__claude_ai_Linear__authenticate`), then use the
-appropriate Linear MCP tool. You need:
-
-- Team or project identifier — check context files, or ask
-- Title and description
-
-### Jira
-
-Authenticate first if needed (`mcp__claude_ai_Atlassian__authenticate`), then use the
-appropriate Atlassian MCP tool. You need:
-
-- Project key — check context files, or ask
-- Summary (title) and description
-
-### Other trackers
-
-If the tracker has an MCP integration, use it. If not, output the formatted Markdown so
-the user can paste it themselves, and say so clearly.
-
----
-
-After creating, share the issue URL or ID so the user can find it immediately.
+Create via the tracker sub-file: load `tracker-<tracker>.md` from this skill's dir.
