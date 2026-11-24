@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Convergent onboarding for tier solo + tracker scratch, per
-# docs/workflow-contract.md: .scratch/, its .gitignore entry,
-# projectinfo.md, the AGENTS.md Workflow line. Reads state, changes only
-# differences, never overwrites user edits, never runs pre-commit or git.
+# Convergent onboarding for tiers solo, assisted and full + tracker
+# scratch, per docs/workflow-contract.md: .scratch/, its .gitignore
+# entry, projectinfo.md, the AGENTS.md Workflow line, and at full the
+# worktree directories. Reads state, changes only differences, never
+# overwrites user edits, never runs pre-commit or git.
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -59,7 +60,7 @@ set_line() { # file, prefix, line — exactly one prefix line, equal to line
 onboard() { # repo, tier, tracker — prints the closing report
 	local repo="$1" tier="$2" tracker="$3" stamp
 	local workflow="Workflow: $tier · tracker: $tracker · main open · details: .scratch/projectinfo.md"
-	local r_scratch r_ignore r_info r_agents m
+	local r_scratch r_ignore r_info r_agents r_worktrees m d paths_line
 	local -a manual=()
 
 	[ -d "$repo" ] || die "$repo is not a directory"
@@ -89,7 +90,11 @@ onboard() { # repo, tier, tracker — prints the closing report
 			echo 'line is yours to edit.'
 			echo
 			echo 'commands: TODO(owner) — test and lint commands for this repo'
-			echo 'paths: none — solo has no worktrees'
+			if [ "$tier" = full ]; then
+				echo 'paths: .scratch/worktrees/ — branch and subagent worktrees'
+			else
+				echo "paths: none — $tier has no worktrees"
+			fi
 			echo 'token source: none — tracker is scratch'
 			echo "skill-version: $stamp"
 		} >"$info"
@@ -106,6 +111,52 @@ onboard() { # repo, tier, tracker — prints the closing report
 		r_agents=unchanged
 	fi
 
+	# Tier convergence: full needs the worktree dirs; lower tiers need
+	# them gone — rmdir only empties them, a non-empty dir is a manual step.
+	local wt="$repo/.scratch/worktrees"
+	if [ "$tier" = full ]; then
+		local -a made=()
+		for d in branches subagents; do
+			[ -d "$wt/$d" ] || made+=("$d/")
+		done
+		mkdir -p "$wt/branches" "$wt/subagents"
+		if [ "${#made[@]}" -eq 0 ]; then
+			r_worktrees=unchanged
+		else
+			r_worktrees="changed (created ${made[*]})"
+		fi
+	else
+		local -a gone=() kept=()
+		for d in branches subagents; do
+			[ -d "$wt/$d" ] || continue
+			if rmdir "$wt/$d" 2>/dev/null; then
+				gone+=("$d/")
+			else
+				kept+=("$d")
+			fi
+		done
+		rmdir "$wt" 2>/dev/null || true # goes too when the move emptied it
+		for d in "${kept[@]}"; do
+			manual+=(".scratch/worktrees/$d is not empty — tier $tier has no worktrees; clear it by hand if stale")
+		done
+		if [ "${#gone[@]}" -gt 0 ]; then
+			r_worktrees="changed (removed ${gone[*]})"
+		elif [ "${#kept[@]}" -gt 0 ]; then
+			r_worktrees="unchanged (${kept[*]} kept, not empty)"
+		else
+			r_worktrees=unchanged
+		fi
+	fi
+
+	# The paths line is the owner's, never rewritten — a mismatch with the
+	# tier is reported, not fixed.
+	paths_line="$(grep '^paths:' "$info" || true)"
+	if [ -n "$paths_line" ] && [ "$tier" = full ] && ! grep -q '.scratch/worktrees' <<<"$paths_line"; then
+		manual+=("paths in .scratch/projectinfo.md names no worktrees — tier full expects .scratch/worktrees/; edit that line by hand")
+	elif [ -n "$paths_line" ] && [ "$tier" != full ] && grep -q '.scratch/worktrees' <<<"$paths_line"; then
+		manual+=("paths in .scratch/projectinfo.md still names .scratch/worktrees — tier $tier has no worktrees; edit that line by hand")
+	fi
+
 	if [ ! -e "$repo/.git/hooks/pre-commit" ]; then
 		manual+=("pre-commit install — no commit hook yet (setup-pre-commit, step 2)")
 	fi
@@ -115,6 +166,7 @@ onboard() { # repo, tier, tracker — prints the closing report
 	echo ".gitignore: $r_ignore"
 	echo ".scratch/projectinfo.md: $r_info"
 	echo "AGENTS.md: $r_agents"
+	echo "worktrees: $r_worktrees"
 	if [ "${#manual[@]}" -eq 0 ]; then
 		echo "manual: none"
 	else
@@ -203,10 +255,73 @@ selftest() {
 	}
 
 	# unsupported settings are refused, not guessed at
-	if bash "$HERE/scripts/onboard.sh" -C "$tmp/five" --tier full >/dev/null 2>&1; then
+	if bash "$HERE/scripts/onboard.sh" -C "$tmp/five" --tier bogus >/dev/null 2>&1; then
 		echo "selftest: accepted an unsupported tier"
 		fail=1
 	fi
+
+	# 6. solo → full → solo: dirs appear at full, everything survives
+	mkdir "$tmp/six"
+	git -C "$tmp/six" init -q
+	printf 'Workflow: solo · tracker: scratch · main open · details: .scratch/projectinfo.md\n' >"$tmp/six/AGENTS.md"
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" >/dev/null || fail=1
+	echo 'notes: user-owned line' >>"$tmp/six/.scratch/projectinfo.md"
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier full >"$tmp/six-full.out" || fail=1
+	[ -d "$tmp/six/.scratch/worktrees/branches" ] || {
+		echo "selftest: full created no branches dir"
+		fail=1
+	}
+	[ -d "$tmp/six/.scratch/worktrees/subagents" ] || {
+		echo "selftest: full created no subagents dir"
+		fail=1
+	}
+	check "full one-liner" "$tmp/six/AGENTS.md" \
+		'^Workflow: full · tracker: scratch · main open · details: \.scratch/projectinfo\.md$'
+	check "stale solo paths flagged at full" "$tmp/six-full.out" 'names no worktrees'
+
+	# 7. full again: byte-identical files, report says unchanged
+	mkdir "$tmp/snap6"
+	cp "$tmp/six/.gitignore" "$tmp/six/AGENTS.md" "$tmp/snap6/"
+	cp "$tmp/six/.scratch/projectinfo.md" "$tmp/snap6/projectinfo.md"
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier full >"$tmp/seven.out" || fail=1
+	for f in .gitignore AGENTS.md .scratch/projectinfo.md; do
+		cmp -s "$tmp/snap6/${f##*/}" "$tmp/six/$f" || {
+			echo "selftest: full rerun rewrote $f"
+			fail=1
+		}
+	done
+	check "full rerun reports unchanged" "$tmp/seven.out" 'unchanged'
+
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier solo >"$tmp/six-solo.out" || fail=1
+	[ ! -e "$tmp/six/.scratch/worktrees" ] || {
+		echo "selftest: solo left empty worktree dirs behind"
+		fail=1
+	}
+	check "solo one-liner restored" "$tmp/six/AGENTS.md" \
+		'^Workflow: solo · tracker: scratch · main open · details: \.scratch/projectinfo\.md$'
+	check "user line survives every move" "$tmp/six/.scratch/projectinfo.md" \
+		'^notes: user-owned line$'
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier assisted >/dev/null || fail=1
+	check "assisted one-liner" "$tmp/six/AGENTS.md" \
+		'^Workflow: assisted · tracker: scratch · main open · details: \.scratch/projectinfo\.md$'
+	[ ! -e "$tmp/six/.scratch/worktrees" ] || {
+		echo "selftest: assisted created worktree dirs"
+		fail=1
+	}
+
+	# 8. downgrade over a non-empty worktrees dir: kept, reported as manual
+	mkdir "$tmp/eight"
+	git -C "$tmp/eight" init -q
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/eight" >/dev/null || fail=1
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/eight" --tier full >/dev/null || fail=1
+	printf 'keep me\n' >"$tmp/eight/.scratch/worktrees/branches/wip.txt"
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/eight" --tier solo >"$tmp/eight.out" || fail=1
+	check "non-empty dir kept" "$tmp/eight/.scratch/worktrees/branches/wip.txt" 'keep me'
+	check "non-empty dir reported" "$tmp/eight.out" 'not empty'
+	[ ! -e "$tmp/eight/.scratch/worktrees/subagents" ] || {
+		echo "selftest: empty sibling dir not removed on downgrade"
+		fail=1
+	}
 
 	[ "$fail" -eq 0 ] || {
 		echo "onboard.sh: selftest failed"
@@ -237,7 +352,7 @@ while [ $# -gt 0 ]; do
 		exit 0
 		;;
 	-h | --help)
-		echo "usage: onboard.sh -C <repo> [--tier solo] [--tracker scratch]"
+		echo "usage: onboard.sh -C <repo> [--tier solo|assisted|full] [--tracker scratch]"
 		echo "       convergent: a rerun changes nothing and prints a report"
 		exit 0
 		;;
@@ -245,8 +360,10 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
-[ "$tier" = solo ] ||
-	die "tier '$tier' is supported from slice 04 — this skill implements only solo"
+case "$tier" in
+solo | assisted | full) ;;
+*) die "unknown tier '$tier' — pick solo, assisted or full" ;;
+esac
 [ "$tracker" = scratch ] ||
 	die "tracker '$tracker' is supported from slice 05 — this skill implements only scratch"
 

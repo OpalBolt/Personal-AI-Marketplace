@@ -5,13 +5,15 @@ description: Set up a repo's workflow settings from the workflow contract — th
 
 # Onboard repo
 
-Prepare a bare repo for the `solo` tier and the `scratch` tracker, or
-re-converge an onboarded one after this skill updates. The run creates
-`.scratch/`, adds its `.gitignore` entry, writes
-`.scratch/projectinfo.md` and the `AGENTS.md` Workflow line, then hands
-off to the setup-pre-commit skill. Setup is convergent — it reads the
-repo's state, changes only differences, and never overwrites user edits —
-so re-running is always safe. It ends with a report: changed, unchanged,
+Prepare a repo for its workflow tier — `solo`, `assisted` or `full` —
+and the `scratch` tracker, or re-converge an onboarded one after this
+skill updates. The run creates `.scratch/`, adds its `.gitignore`
+entry, writes `.scratch/projectinfo.md` and the `AGENTS.md` Workflow
+line, and at `full` brings the worktree directories. A tier move up or
+down is the same convergent run. It then hands off to the
+setup-pre-commit skill. Setup is convergent — it reads the repo's
+state, changes only differences, and never overwrites user edits — so
+re-running is always safe. It ends with a report: changed, unchanged,
 and what the owner must run by hand.
 
 Load `tier-<tier>.md` and `tracker-<tracker>.md` from this skill's dir,
@@ -27,17 +29,18 @@ defaults: tier `solo`, tracker `scratch`.
 
 ### 2. Settle tier and tracker with the owner
 
-When the repo needs more than the defaults, or the owner asked to change
-the settings, settle tier and tracker with the owner before writing
-anything. This skill implements only `solo` + `scratch` so far; say so
-plainly and refuse other values — other tiers and trackers arrive in
-later slices.
+When the repo needs more than the defaults, or the owner asked to
+raise or lower the tier, settle tier and tracker with the owner before
+writing anything. A tier move converges like any rerun: the script
+changes only what differs, keeps user edits, and reports what is left
+to do by hand — for example a non-empty worktree directory it will not
+delete. The tracker is `scratch` only so far; refuse other values —
+trackers arrive in a later slice.
 
 ### 3. Run the script
 
-Run `bash <this skill's dir>/scripts/onboard.sh -C <repo> --tier solo
---tracker scratch`. It writes the files, never runs pre-commit, never
-touches a token, and never runs git.
+Run `bash <this skill's dir>/scripts/onboard.sh -C <repo> --tier <tier> --tracker scratch`. It writes the files, never runs
+pre-commit, never touches a token, and never runs git.
 
 ### 4. Set up pre-commit
 
