@@ -35,6 +35,7 @@ selftest() {
 
 selftest bash skills/orchestrator/worktree.sh --selftest
 selftest bash skills/setup-pre-commit/scripts/assemble.sh --selftest
+selftest bash skills/onboard-repo/scripts/onboard.sh --selftest # spill: register the new skill's selftest
 for f in skills/retro/*/session.py skills/orchestrator/pi/canary.py; do
 	selftest python3 "$f" --selftest
 done
