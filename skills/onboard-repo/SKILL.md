@@ -1,6 +1,6 @@
 ---
 name: onboard-repo
-description: Set up a repo's workflow settings from the workflow contract — the AGENTS.md Workflow line, .scratch/, projectinfo.md, and the pre-commit hooks. Convergent: safe to rerun, never overwrites user edits, ends with a report. Use when onboarding a new repo for agent work, re-running setup to pick up a skill update, or checking what workflow settings a repo has.
+description: Set up a repo's workflow settings from the workflow contract — the AGENTS.md Workflow line, .scratch/, projectinfo.md, and the pre-commit hooks. Convergent — safe to rerun, never overwrites user edits, ends with a report. Use when onboarding a new repo for agent work, re-running setup to pick up a skill update, or checking what workflow settings a repo has.
 ---
 
 # Onboard repo
