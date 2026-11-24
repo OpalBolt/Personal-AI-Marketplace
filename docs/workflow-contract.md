@@ -57,6 +57,8 @@ With `github`, agents create, refine and comment on issues. They never
 close or delete one. Humans merge. `main` stays human-gated: agents
 never merge a PR and never change repo settings.
 
+Token mechanics for the `github` tracker: see docs/tokens.md.
+
 ## Changing settings
 
 Tier and tracker are independent. Any tier pairs with any tracker, and
