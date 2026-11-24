@@ -13,10 +13,11 @@ A merged branch gets no new effort — start the next one fresh.
 ## Worktrees
 
 A second concurrent effort never shares the main tree. Give it an
-agent-managed worktree: `git worktree add
-.scratch/worktrees/branches/<branch-dashed> <branch>` — the branch name
-with each `/` swapped for `-`. Subagent worktrees go under
-`.scratch/worktrees/subagents/`. Remove a worktree when its PR merges.
+agent-managed worktree: `git worktree add -b <branch>
+.scratch/worktrees/branches/<branch-dashed>` — the branch name with each
+`/` swapped for `-`. An existing branch works without `-b`. Subagent
+worktrees go under `.scratch/worktrees/subagents/`. Remove a worktree
+when its PR merges.
 
 Never run `checkout` in the main tree while another agent works in it —
 HEAD never flips under another agent. The `checkout -b` above is the

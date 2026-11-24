@@ -16,8 +16,9 @@ tracked `AGENTS.md` first; no line means `solo`. The tier is not `full`:
 say the tier you found and stop — no PR.
 
 Open the PR with `gh pr create`. The `gh` token is scoped: write on
-contents, pull-requests and issues, nothing more — no merge, admin or
-workflow rights. Humans merge; agents never do.
+contents, pull-requests and issues — that blocks admin and workflow
+changes, not merges. Branch protection and the standing rule do that:
+humans merge; agents never do.
 
 Use this template for writing the PR body:
 
