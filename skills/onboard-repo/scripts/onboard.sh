@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Convergent onboarding for tiers solo, assisted and full + tracker
-# scratch, per docs/workflow-contract.md: .scratch/, its .gitignore
-# entry, projectinfo.md, the AGENTS.md Workflow line, and at full the
-# worktree directories. Reads state, changes only differences, never
-# overwrites user edits, never runs pre-commit or git.
+# Convergent onboarding for tiers solo, assisted and full and trackers
+# scratch and github, per docs/workflow-contract.md: .scratch/, its
+# .gitignore entry, projectinfo.md, the AGENTS.md Workflow line, and at
+# full the worktree directories. Checks gh auth only when the tracker
+# is github or the tier is full. Reads state, changes only differences,
+# never overwrites user edits, never stores a token, never runs
+# pre-commit or git.
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -60,7 +62,7 @@ set_line() { # file, prefix, line — exactly one prefix line, equal to line
 onboard() { # repo, tier, tracker — prints the closing report
 	local repo="$1" tier="$2" tracker="$3" stamp
 	local workflow="Workflow: $tier · tracker: $tracker · main open · details: .scratch/projectinfo.md"
-	local r_scratch r_ignore r_info r_agents r_worktrees m d paths_line
+	local r_scratch r_ignore r_info r_agents r_worktrees r_token="" m d paths_line token_line
 	local -a manual=()
 
 	[ -d "$repo" ] || die "$repo is not a directory"
@@ -95,7 +97,11 @@ onboard() { # repo, tier, tracker — prints the closing report
 			else
 				echo "paths: none — $tier has no worktrees"
 			fi
-			echo 'token source: none — tracker is scratch'
+			if [ "$tracker" = github ] || [ "$tier" = full ]; then
+				echo 'token source: TODO(owner) — where GH_TOKEN comes from (env or owner-exposed file)'
+			else
+				echo 'token source: none — tracker is scratch'
+			fi
 			echo "skill-version: $stamp"
 		} >"$info"
 		r_info="changed (created)"
@@ -157,6 +163,25 @@ onboard() { # repo, tier, tracker — prints the closing report
 		manual+=("paths in .scratch/projectinfo.md still names .scratch/worktrees — tier $tier has no worktrees; edit that line by hand")
 	fi
 
+	# The token line is the owner's, never rewritten — a mismatch with
+	# the tracker is reported, not fixed.
+	token_line="$(grep '^token source:' "$info" || true)"
+	if [ -n "$token_line" ] && [ "$tracker" = github ] && grep -q '^token source: none' <<<"$token_line"; then
+		manual+=("token source in .scratch/projectinfo.md still says none — tracker github needs a token; edit that line by hand")
+	fi
+
+	# Token check: only when tracker is github or tier is full. Read
+	# only — a missing or unauthenticated gh is a manual step for the
+	# owner; the run never stores or echoes a token.
+	if [ "$tracker" = github ] || [ "$tier" = full ]; then
+		if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+			r_token=ok
+		else
+			r_token=missing
+			manual+=("GH_TOKEN missing — mint a scoped token outside the sandbox and pass it in")
+		fi
+	fi
+
 	if [ ! -e "$repo/.git/hooks/pre-commit" ]; then
 		manual+=("pre-commit install — no commit hook yet (setup-pre-commit, step 2)")
 	fi
@@ -167,6 +192,9 @@ onboard() { # repo, tier, tracker — prints the closing report
 	echo ".scratch/projectinfo.md: $r_info"
 	echo "AGENTS.md: $r_agents"
 	echo "worktrees: $r_worktrees"
+	if [ -n "$r_token" ]; then
+		echo "gh auth: $r_token"
+	fi
 	if [ "${#manual[@]}" -eq 0 ]; then
 		echo "manual: none"
 	else
@@ -323,6 +351,69 @@ selftest() {
 		fail=1
 	}
 
+	# 9. the gh token check runs only when the tracker is github or the
+	# tier is full; scratch in solo or assisted never invokes gh. The
+	# fake gh logs every call and prints a token value nothing may leak.
+	mkdir "$tmp/bin"
+	cat >"$tmp/bin/gh" <<EOF
+#!/usr/bin/env bash
+printf 'called\n' >>"$tmp/gh-calls"
+echo 'gho_FAKELEAKTOKEN0000000000000000' # a token value gh might print
+if [ "\${FAKE_GH_EXIT:-0}" -ne 0 ]; then
+	echo "fake gh: staged auth failure" >&2
+fi
+exit "\${FAKE_GH_EXIT:-0}"
+EOF
+	chmod +x "$tmp/bin/gh"
+	PATH="$tmp/bin:$PATH"
+
+	mkdir "$tmp/nine"
+	git -C "$tmp/nine" init -q
+	FAKE_GH_EXIT=1 bash "$HERE/scripts/onboard.sh" -C "$tmp/nine" >"$tmp/nine.out" || fail=1
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/nine" --tier assisted >"$tmp/nine-b.out" || fail=1
+	[ ! -e "$tmp/gh-calls" ] || {
+		echo "selftest: scratch solo/assisted invoked gh"
+		fail=1
+	}
+	if grep -q 'gh auth:' "$tmp/nine.out" "$tmp/nine-b.out"; then
+		echo "selftest: scratch solo/assisted ran the token check"
+		fail=1
+	fi
+
+	# tracker github, solo tier: the check runs; a good auth stays quiet
+	mkdir "$tmp/ten"
+	git -C "$tmp/ten" init -q
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/ten" --tracker github >"$tmp/ten.out" || fail=1
+	check "github tracker auth ok" "$tmp/ten.out" 'gh auth: ok'
+	check "github tracker token source line" "$tmp/ten/.scratch/projectinfo.md" '^token source: TODO'
+	if grep -q 'GH_TOKEN missing' "$tmp/ten.out"; then
+		echo "selftest: authed gh reported a missing token"
+		fail=1
+	fi
+
+	# a failing auth is a manual step in the report
+	FAKE_GH_EXIT=1 bash "$HERE/scripts/onboard.sh" -C "$tmp/ten" --tracker github >"$tmp/ten-fail.out" || fail=1
+	check "failing auth is a manual step" "$tmp/ten-fail.out" 'GH_TOKEN missing'
+
+	# tier full checks gh even with the scratch tracker
+	mkdir "$tmp/eleven"
+	git -C "$tmp/eleven" init -q
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/eleven" --tier full >"$tmp/eleven.out" || fail=1
+	check "full tier checks gh at scratch" "$tmp/eleven.out" 'gh auth: ok'
+
+	# a tracker move to github flags a stale "none" token line
+	mkdir "$tmp/twelve"
+	git -C "$tmp/twelve" init -q
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/twelve" >/dev/null || fail=1
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/twelve" --tracker github >"$tmp/twelve.out" || fail=1
+	check "stale token line flagged on tracker move" "$tmp/twelve.out" 'still says none'
+
+	# no token value may land in any written file
+	if grep -rq --exclude-dir=.git 'gho_FAKELEAKTOKEN' "$tmp/nine" "$tmp/ten" "$tmp/eleven" "$tmp/twelve"; then
+		echo "selftest: a token value leaked into a file"
+		fail=1
+	fi
+
 	[ "$fail" -eq 0 ] || {
 		echo "onboard.sh: selftest failed"
 		exit 1
@@ -352,7 +443,7 @@ while [ $# -gt 0 ]; do
 		exit 0
 		;;
 	-h | --help)
-		echo "usage: onboard.sh -C <repo> [--tier solo|assisted|full] [--tracker scratch]"
+		echo "usage: onboard.sh -C <repo> [--tier solo|assisted|full] [--tracker scratch|github]"
 		echo "       convergent: a rerun changes nothing and prints a report"
 		exit 0
 		;;
@@ -364,7 +455,9 @@ case "$tier" in
 solo | assisted | full) ;;
 *) die "unknown tier '$tier' — pick solo, assisted or full" ;;
 esac
-[ "$tracker" = scratch ] ||
-	die "tracker '$tracker' is supported from slice 05 — this skill implements only scratch"
+case "$tracker" in
+scratch | github) ;;
+*) die "unknown tracker '$tracker' — pick scratch or github" ;;
+esac
 
 onboard "${target:-.}" "$tier" "$tracker"
