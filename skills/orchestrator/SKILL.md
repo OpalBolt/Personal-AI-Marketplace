@@ -14,6 +14,10 @@ tripped role switches to the fallback model, one-way.
 This skill is the scheduler. It does not plan or slice. A plan arrives
 already sliced (one file per slice) in a topic directory. You consume it.
 
+This skill runs only in a `full` repo. Read the `Workflow:` line in the
+tracked `AGENTS.md` before you start; no line means `solo`. The tier is
+`solo`, `assisted` or missing: refuse — say the tier you found and stop.
+
 ## Inputs
 
 - Invocation: `orchestrate <topic-dir>`. The models come from one startup

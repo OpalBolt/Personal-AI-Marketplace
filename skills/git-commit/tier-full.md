@@ -9,3 +9,17 @@ skill later looks for the issue number.
 
 Steering and small additions land on the current branch, so follow-ups stay with their effort.
 A merged branch gets no new effort — start the next one fresh.
+
+## Worktrees
+
+A second concurrent effort never shares the main tree. Give it an
+agent-managed worktree: `git worktree add
+.scratch/worktrees/branches/<branch-dashed> <branch>` — the branch name
+with each `/` swapped for `-`. Subagent worktrees go under
+`.scratch/worktrees/subagents/`. Remove a worktree when its PR merges.
+
+Never run `checkout` in the main tree while another agent works in it —
+HEAD never flips under another agent. The `checkout -b` above is the
+first effort claiming the tree; the second one gets a worktree. Run
+`git branch --show-current` before every commit, so work never lands on
+a branch you did not mean to be on.

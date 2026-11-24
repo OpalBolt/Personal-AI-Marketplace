@@ -11,6 +11,14 @@ disable-model-invocation: true
 
 # PR Skill
 
+This skill runs only in a `full` repo. Read the `Workflow:` line in the
+tracked `AGENTS.md` first; no line means `solo`. The tier is not `full`:
+say the tier you found and stop — no PR.
+
+Open the PR with `gh pr create`. The `gh` token is scoped: write on
+contents, pull-requests and issues, nothing more — no merge, admin or
+workflow rights. Humans merge; agents never do.
+
 Use this template for writing the PR body:
 
 ```markdown
@@ -37,7 +45,8 @@ Closes #<issue>
 ```
 
 The issue number comes from the branch name or the commits — the git-commit skill puts
-it there.
+it there, and only the `github` tracker gives one. Keep the `Closes #N` line only when
+you have a number; on `scratch` there is no issue, so drop the line.
 
 ## Sections
 
