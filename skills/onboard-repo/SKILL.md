@@ -6,15 +6,16 @@ description: Set up a repo's workflow settings from the workflow contract — th
 # Onboard repo
 
 Prepare a repo for its workflow tier — `solo`, `assisted` or `full` —
-and the `scratch` tracker, or re-converge an onboarded one after this
-skill updates. The run creates `.scratch/`, adds its `.gitignore`
+and its tracker — `scratch` or `github` — or re-converge an onboarded
+one after this skill updates. The run creates `.scratch/`, adds its `.gitignore`
 entry, writes `.scratch/projectinfo.md` and the `AGENTS.md` Workflow
 line, and at `full` brings the worktree directories. A tier move up or
 down is the same convergent run. It then hands off to the
 setup-pre-commit skill. Setup is convergent — it reads the repo's
 state, changes only differences, and never overwrites user edits — so
 re-running is always safe. It ends with a report: changed, unchanged,
-and what the owner must run by hand.
+and the manual steps the owner must run by hand — a missing GitHub
+token among them.
 
 Load `tier-<tier>.md` and `tracker-<tracker>.md` from this skill's dir,
 where the names come from the repo's Workflow line; no line →
@@ -34,13 +35,17 @@ raise or lower the tier, settle tier and tracker with the owner before
 writing anything. A tier move converges like any rerun: the script
 changes only what differs, keeps user edits, and reports what is left
 to do by hand — for example a non-empty worktree directory it will not
-delete. The tracker is `scratch` only so far; refuse other values —
-trackers arrive in a later slice.
+delete. A tracker move is the same convergent run. Tier and tracker
+are independent — any tier pairs with any tracker.
 
 ### 3. Run the script
 
-Run `bash <this skill's dir>/scripts/onboard.sh -C <repo> --tier <tier> --tracker scratch`. It writes the files, never runs
-pre-commit, never touches a token, and never runs git.
+Run `bash <this skill's dir>/scripts/onboard.sh -C <repo> --tier
+<tier> --tracker <tracker>`. It writes the files, never runs
+pre-commit, and never runs git. It checks the token with
+`gh auth status` only when the tracker is `github` or the tier is
+`full`; a missing token becomes a manual step, and no token is ever
+stored.
 
 ### 4. Set up pre-commit
 
