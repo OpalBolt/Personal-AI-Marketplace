@@ -129,6 +129,21 @@ every harness fact lives in its harness dir. A harness without one uses
 the fallback the skill names.
 _Avoid_: tool dir, platform folder
 
+**Tier**:
+The workflow weight a repo runs at — `solo`, `assisted`, `full` — recorded
+in its `AGENTS.md` Workflow line. Set and moved by the `onboard-repo` skill.
+_Avoid_: level, mode, weight
+
+**Tracker**:
+Where a repo's issues live: `scratch` (local `.scratch/` files, the
+default) or `github` (one issue per effort, opt-in).
+_Avoid_: issue tracker backend, backend
+
+**projectinfo**:
+The untracked `.scratch/projectinfo.md` behind the Workflow line: commands,
+paths, token source, skill-version stamp.
+_Avoid_: project info file, settings file
+
 ## Pre-commit
 
 **Block**:
