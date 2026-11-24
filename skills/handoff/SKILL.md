@@ -13,4 +13,9 @@ Do not duplicate content already captured in other artifacts (specs, plans, ADRs
 
 Redact any sensitive information, such as API keys, passwords, or personally identifiable information.
 
+If the handoff continues a grilling that has not reached "go" yet, carry the
+explicit-go step in the doc. The next agent summarises the shared
+understanding and waits for an explicit "go". Answers to questions are not
+"go".
+
 If the user passed arguments, treat them as a description of what the next session will focus on and tailor the doc accordingly.
