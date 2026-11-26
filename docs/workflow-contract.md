@@ -38,7 +38,9 @@ holds what changes per machine. Fields:
 
 - **commands** — test and lint, how the repo checks itself
 - **paths** — where worktrees live
-- **token source** — where `GH_TOKEN` comes from
+- **token source** — `none` (the default) mints nothing. `scm-token`
+  makes the Launcher mint a Session token outside the sandbox and grant
+  one file (docs/tokens.md)
 - **skill-version** — the stamp of the skill that wrote the file
 
 ## Tiers
@@ -53,8 +55,7 @@ holds what changes per machine. Fields:
 
 Two trackers, chosen per repo. `scratch` is the default: planning and
 slicing stay in `.scratch/` inside the repo, and nothing leaves it.
-`github` is opt-in and needs a token in any tier. Use a fine-grained PAT
-first. Move to a GitHub App once the repo count justifies it.
+`github` is opt-in and needs a Session token in any tier.
 
 With `github`, agents create, refine and comment on issues. They never
 close or delete one. Humans merge. `main` stays human-gated: agents

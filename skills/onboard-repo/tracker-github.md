@@ -2,11 +2,14 @@
 
 Opt-in tracker: efforts live as GitHub issues, slices stay in the repo.
 
-- Needs a token in any tier: `GH_TOKEN` with `contents`, `pull-requests`
-  and `issues` write — no merge or admin rights, humans merge.
-- The `token source` line in `.scratch/projectinfo.md` points at the
-  owner's source — an env var or a file the owner exposes read-only.
-  Onboard never writes or echoes a token; a missing one is a manual step.
+- Needs a Session token in any tier: `contents`, `pull-requests` and
+  `issues` write — no merge or admin rights, humans merge.
+- The `token source` line in `.scratch/projectinfo.md` has two values.
+  `none` mints nothing. `scm-token` makes the Launcher mint a Session
+  token outside the sandbox (docs/tokens.md). Onboard writes `scm-token`
+  for this tracker, never rewrites an owner-edited line, and reports an
+  old `TODO(owner)` placeholder as a manual step — the gate fails closed
+  on it.
 - One issue per effort, slices refined in `.scratch/<effort>/`. Agents
   create, refine and comment on issues; they never close or delete one.
 
