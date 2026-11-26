@@ -42,3 +42,4 @@ Markdown skills and shell scripts, no build step. `link.sh` stages `skills/` and
 ## Code style
 
 Prose and shell, KISS and human readable above all. Shell scripts use `set -euo pipefail`. Comments only for a non-obvious why, a workaround, or a hidden risk.
+Workflow: assisted · tracker: scratch · main open · details: .scratch/projectinfo.md
