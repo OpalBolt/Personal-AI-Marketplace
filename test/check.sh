@@ -15,8 +15,8 @@ for f in $(git ls-files '*.sh'); do
 done
 
 # hag has no .sh suffix, so the loop above misses it.
-bash -n skills/onboard-repo/scripts/hag || {
-	echo "syntax: skills/onboard-repo/scripts/hag"
+bash -n scripts/hag || {
+	echo "syntax: scripts/hag"
 	fail=1
 }
 
@@ -57,7 +57,7 @@ session-stop)
 	printf '%s\n' "$2" >>"$STOP_LOG" ;;
 esac
 EOF
-	cp skills/onboard-repo/scripts/hag "$tmp/hag"
+	cp scripts/hag "$tmp/hag"
 
 	rc=0
 	HAG_NO_MINT='' MINT_DIR="$tmp/run" STOP_LOG="$tmp/stop.log" NONO_LOG="$tmp/nono-mint.log" \
@@ -123,9 +123,9 @@ selftest bash skills/orchestrator/worktree.sh --selftest
 selftest bash skills/orchestrator/evidence.sh --selftest
 selftest bash skills/setup-pre-commit/scripts/assemble.sh --selftest
 selftest bash skills/onboard-repo/scripts/onboard.sh --selftest # spill: register the new skill's selftest
-selftest bash skills/onboard-repo/scripts/token.sh --selftest
+selftest bash test/token-selftest.sh
 hag_proof
-selftest bash skills/onboard-repo/scripts/recipes/github.sh --selftest
+selftest bash scripts/recipes/github.sh --selftest
 for f in skills/retro/*/session.py skills/orchestrator/pi/canary.py; do
 	selftest python3 "$f" --selftest
 done
