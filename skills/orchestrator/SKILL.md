@@ -70,7 +70,7 @@ Fixed shape, so a scrolling log reads at a glance.
 ## The scheduler
 
 While slices remain: dispatch from the Ready set up to the cap, and take
-each landing — worker returns, Merge-back, review — as it comes. When the
+each landing — worker returns, reviewer returns — as it comes. When the
 cap is full or nothing is Ready, wait for a landing.
 
 - **Ready set**: slices whose `Blocked by` are all done AND whose Lane is
@@ -104,31 +104,37 @@ For each slice, in dispatch order:
 4. **Canary.** Check the child's telemetry (below) from the Worktree, and
    act on a trip at once.
 5. **Triage.** `done` or `partial`: commit in the Worktree via
-   `commit.sh <worktree> "<msg>"`, then Merge-back — record main's HEAD
-   right before `worktree.sh merge <repo> <worktree>` as the evidence
-   fixed point — then, still in the same turn and in main, build the
-   evidence via `evidence.sh`: the fixed point is exact because Merge-back
-   and evidence build happen in one synchronous orchestrator turn. Then
+   `commit.sh <worktree> "<msg>"`, then build the evidence there —
+   `evidence.sh <worktree> <topic-dir> <slice-file> <repo>` runs the trust
+   command on the slice's own tree and diffs from its Branch point. Then
    review — `partial` gets reviewed like `done`; the reviewer decides
-   whether the partial state is acceptable. `merge` printing `conflict`:
-   main stays clean; `worktree.sh resolve <repo> <worktree>` lands the
-   markers in the Worktree; dispatch the worker there with a resolve spec
-   (a fix-spec variant: the markers are in its files, it edits, it never
-   runs git), finish with `commit.sh <worktree>`, retry the merge once —
-   still conflicting, the slice is blocked (see Blocked). `blocked`:
-   re-refine the spec using what the failure revealed, retry once; if it
-   blocks again, skip or stop (see Blocked).
-6. **Review.** One review at a time, in main, on the merged tree — canary
-   attribution stays unambiguous. Reviewer on the review model, its spec
-   rendered by `mkreview.sh`, the evidence file as required reading. Canary
-   the reviewer like a worker, from main. The reviewer is read-only and
-   judges two axes in one pass: every acceptance criterion met (spec), and
-   bugs, needless code, missing tests, out-of-lane changes (standards). It
+   whether the partial state is acceptable. `blocked`: re-refine the spec
+   using what the failure revealed, retry once; if it blocks again, skip
+   or stop (see Blocked).
+6. **Review.** One review at a time, in the slice's Worktree. Reviewer on
+   the review model, its spec rendered by `mkreview.sh` with the Worktree
+   as the repo, the evidence file as required reading. Canary the reviewer
+   like a worker, from the Worktree. The reviewer is read-only and judges
+   two axes in one pass: every acceptance criterion met (spec), and bugs,
+   needless code, missing tests, out-of-lane changes (standards). It
    confirms tests from the evidence file's trust-command output, never by
-   running them. `approve`: `worktree.sh clean <repo> <worktree>`, next
-   dispatch. `issues`: fix spec, worker again into the same Worktree,
-   commit, Merge-back, rebuild the evidence, re-review **once**. Still
-   issues: the slice is blocked.
+   running them. Then:
+   - `approve`: Merge-back — `worktree.sh merge <repo> <worktree>`. On
+     `ff` or `merge-commit`, `worktree.sh clean <repo> <worktree>`, next
+     dispatch. On `conflict` main stays clean:
+     `worktree.sh resolve <repo> <worktree>` lands the markers in the
+     Worktree — dispatch the worker there with a resolve spec (a fix-spec
+     variant: the markers are in its files, it edits, it never runs git),
+     finish with `commit.sh <worktree>`, rebuild the evidence, and
+     re-review the resolved tree. `approve` then follows the `ff` path. A
+     second conflict blocks the slice.
+   - `issues`: fix spec, worker again into the same Worktree, `commit.sh`,
+     rebuild the evidence, re-review **once**. Still issues: the slice is
+     blocked.
+
+   One fix round and one resolve round per slice. Every tree change after
+   a review is re-reviewed before it merges.
+
 7. **Close the run.** After the last slice, run the trust command once more
    across everything (per-slice green does not prove cross-slice green) into
    `<topic>/orch/final-trust.log`; the summary carries the exit code, and on
@@ -148,9 +154,9 @@ started. That is the whole point: launch it, then leave.
 Telemetry is numbers only: a usage summary, the child's self-report, a
 `git diff --stat`. Count call-log facts — repeats, first-edit call,
 forbidden commands, evidence-not-read — by running the canary script named
-in the harness file, and take its output as the whole picture. Canary a
-worker from its Worktree, a reviewer from main — telemetry is keyed by the
-child's cwd, so concurrent workers' canaries never cross.
+in the harness file, and take its output as the whole picture. Canary every
+child from its slice's Worktree — telemetry is keyed by the child's cwd, so
+concurrent slices' canaries never cross.
 
 A child **trips** on any of:
 
@@ -175,20 +181,23 @@ On a trip:
 
 You own all version control — a Worktree is still your git; workers never
 run it, and the canary watches, so the rule is a trip signal, not just a
-request. Each slice commits in its Worktree and merges back into main
-before review — finished work survives a crash, and the reviewer judges
-the merged tree. Fixes land the same way: Worktree, commit, Merge-back.
-Rollback is granular: revert one slice's commits.
+request. Each slice commits in its Worktree, is reviewed there, and merges
+back into main only once approved. Nothing lands that failed review, and
+the reviewer and the trust command judge the slice's own tree, not main's.
+Until then the work lives on the Worktree branch, which survives a crash.
+Two slices green alone can be red together, and only the final trust run
+sees that. Rollback is granular: revert one slice's commits.
 
 ## Blocked
 
 A worker that cannot finish stops and reports `blocked`. It does not revert.
-It does not half-finish. A slice whose review still reports issues after one
-fix round is blocked the same way, and so is a Merge-back that still
-conflicts after its one resolve round. In each case:
+It does not half-finish. A slice whose re-review still reports issues — after
+the one fix round or the one resolve round — is blocked the same way, and so
+is a Merge-back that still conflicts after its one resolve round. In each
+case:
 
-- **Skip** when no remaining slice lists this one in its `Blocked by`. Roll
-  back its files, mark it skipped, continue.
+- **Skip** when no remaining slice lists this one in its `Blocked by`. Clean
+  up its Worktree — nothing of it reached main — mark it skipped, continue.
 - **Stop** when any unrun slice depends on it. Halt the run and report.
 
 ## Lane discipline
@@ -212,9 +221,10 @@ close-out reports what is left.
   runs of one topic apart.
 - Scripts live next to this skill: `mkspec.sh`, `mkreview.sh`,
   `evidence.sh`, `commit.sh`, `worktree.sh` (each takes the repo — or, for
-  `commit.sh`, the Worktree — as its first arg, from any cwd). The
-  harness dir `<harness>/` (e.g. `pi/`) holds its `HARNESS.md`, `models.json`
-  catalog, and harness scripts such as the canary. The trust command comes
+  `commit.sh`, `evidence.sh` and `mkreview.sh`, the Worktree — as its first
+  arg, from any cwd). The harness dir `<harness>/` (e.g. `pi/`) holds its
+  `HARNESS.md`, `models.json` catalog, and harness scripts such as the
+  canary. The trust
   from `plan.md` or the repo's own test setup; export it as `TRUST_CMD` when
   you call the scripts. Run them; do not restate them.
 - `<harness>/models.json` catalogs: one per harness, curated by the user;
