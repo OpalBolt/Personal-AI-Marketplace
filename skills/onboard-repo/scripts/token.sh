@@ -6,6 +6,10 @@ set -euo pipefail
 # a closed gate is one line on stderr, nothing on stdout, exit 0 — the launch
 # continues without a session token.
 
+self="${BASH_SOURCE[0]}" # the Refresher re-execs this file detached, so it spawns from this path
+self_dir="${self%/*}"
+[ "$self_dir" != "$self" ] || self_dir=.
+
 usage() {
 	echo "usage: token.sh session-start <pid> <repo-dir> | token.sh --selftest" >&2
 	exit 2
@@ -37,39 +41,34 @@ host_from_url() { # git remote url → Host hostname, scp and url forms
 	[ -n "$url" ] && printf '%s\n' "$url"
 }
 
-session_start() { # pid, repo-dir — the gate, the Host, the layout, then the Recipe mint
-	local pid="$1" repo="$2" info value url host scm self_dir recipes
-	local secret params minted token expiry token_file
-	local key item notes fields
-	info="$repo/.scratch/projectinfo.md"
-	if [ ! -f "$info" ]; then
-		gate_closed "no token source line — no $info"
-	fi
-	value="$(sed -n 's/^token source:[[:space:]]*//p' "$info" | head -n1)"
-	value="${value%%[[:space:]]*}" # the first word; a trailing — comment is allowed
-	[ "$value" = scm-token ] || gate_closed "token source '${value:-missing}' mints nothing"
+scm_from_repo() { # repo — the one SCM map: sets scm_host, scm and scm_reason, returns 1 when nothing maps
+	# why — one map line per SCM: adding one is a case line here plus a recipes/<scm>.sh file
+	local repo="$1" url
+	scm_reason="no origin remote in $repo"
 	if ! url="$(git -C "$repo" remote get-url origin 2>/dev/null)"; then
-		gate_closed "no origin remote in $repo"
+		return 1
 	fi
-	if ! host="$(host_from_url "$url")"; then
-		gate_closed "no Host in origin url $url"
-	fi
-	[ -n "${XDG_RUNTIME_DIR:-}" ] || gate_closed "XDG_RUNTIME_DIR is unset"
-	local runtime="$XDG_RUNTIME_DIR/scm-token"
-	if ! mkdir -p "$runtime/secrets" "$runtime/sessions/$pid" 2>/dev/null ||
-		! chmod 0700 "$runtime"; then
-		gate_closed "cannot create $runtime"
-	fi
-	case "$host" in # one Recipe per SCM: adding one is a map line plus a recipes/<scm>.sh file
+	scm_reason="no Host in origin url $url"
+	scm_host="$(host_from_url "$url")" || return 1
+	scm_reason="no Recipe for Host $scm_host"
+	case "$scm_host" in
 	github.com) scm=github ;;
-	*) gate_closed "no Recipe for Host $host" ;;
+	*) return 1 ;;
 	esac
-	self_dir="${BASH_SOURCE[0]%/*}"
-	[ "$self_dir" != "${BASH_SOURCE[0]}" ] || self_dir=.
-	recipes="${SCM_TOKEN_RECIPES:-$self_dir/recipes}" # the one test seam: the selftest points this at fake Recipes
-	secret="$runtime/secrets/$host.secret"
-	params="$runtime/secrets/$host.params"
-	[ -f "$recipes/$scm.sh" ] || mint_failed "no Recipe file $recipes/$scm.sh"
+}
+
+mint_token() { # host, scm, pid — the cache fill, the Recipe mint, the session file write
+	# why — one mint path for session_start and the Refresher's re-mints
+	# results travel as globals: mint_error on failure, mint_token_file and mint_expiry on success
+	local host="$1" scm="$2" pid="$3"
+	local runtime="$XDG_RUNTIME_DIR/scm-token"
+	local recipes="${SCM_TOKEN_RECIPES:-$self_dir/recipes}" # the one test seam: the selftest points this at fake Recipes
+	local secret="$runtime/secrets/$host.secret" params="$runtime/secrets/$host.params"
+	local minted token key item notes fields
+	[ -f "$recipes/$scm.sh" ] || {
+		mint_error="no Recipe file $recipes/$scm.sh"
+		return 1
+	}
 	# why — sourced, not executed: scm_mint runs in this shell and returns the minted line
 	# shellcheck disable=SC1090 # the Recipe file is picked at runtime by Host
 	. "$recipes/$scm.sh"
@@ -77,33 +76,111 @@ session_start() { # pid, repo-dir — the gate, the Host, the layout, then the R
 		if [ -n "${BW_SESSION:-}" ]; then
 			key="$BW_SESSION"
 		elif ! key="$(bw unlock --raw 2>/dev/null)" || [ -z "$key" ]; then
-			mint_failed "no BW_SESSION and bw unlock failed"
+			mint_error="no BW_SESSION and bw unlock failed"
+			return 1
 		fi
 		if ! item="$(BW_SESSION="$key" bw get item "scm-token/$host" 2>/dev/null)"; then
-			mint_failed "bw lookup scm-token/$host failed"
+			mint_error="bw lookup scm-token/$host failed"
+			return 1
 		fi
-		notes="$(jq -er '.notes | select(length > 0)' <<<"$item" 2>/dev/null)" || mint_failed "bw item scm-token/$host has no notes"
-		fields="$(jq -r '.fields[]? | "\(.name)=\(.value)"' <<<"$item" 2>/dev/null)" ||
-			mint_failed "bw item scm-token/$host has unreadable fields"
+		notes="$(jq -er '.notes | select(length > 0)' <<<"$item" 2>/dev/null)" || {
+			mint_error="bw item scm-token/$host has no notes"
+			return 1
+		}
+		fields="$(jq -r '.fields[]? | "\(.name)=\(.value)"' <<<"$item" 2>/dev/null)" || {
+			mint_error="bw item scm-token/$host has unreadable fields"
+			return 1
+		}
 		# params first, secret last: the secret is the refill trigger, so a partial write heals on the next mint
-		(umask 077 && printf '%s\n' "$fields" >"$params" && printf '%s\n' "$notes" >"$secret") ||
-			mint_failed "cannot write the secret cache for $host"
+		(umask 077 && printf '%s\n' "$fields" >"$params" && printf '%s\n' "$notes" >"$secret") || {
+			mint_error="cannot write the secret cache for $host"
+			return 1
+		}
 	fi
-	minted="$(scm_mint "$host" "$secret" "$params")" || mint_failed "scm_mint for $scm exited nonzero"
+	minted="$(scm_mint "$host" "$secret" "$params")" || {
+		mint_error="scm_mint for $scm exited nonzero"
+		return 1
+	}
 	case "$minted" in # the Recipe contract: one line, <token>TAB<expiry epoch>
-	'' | *$'\n'*) mint_failed "scm_mint for $scm printed no single line" ;;
+	'' | *$'\n'*)
+		mint_error="scm_mint for $scm printed no single line"
+		return 1
+		;;
 	esac
-	IFS=$'\t' read -r token expiry <<<"$minted"
-	[ -n "$token" ] && [ -n "$expiry" ] || mint_failed "scm_mint for $scm printed no token TAB expiry"
-	token_file="$runtime/sessions/$pid/$host.token"
-	(umask 077 && printf '%s\n' "$token" >"$token_file") || mint_failed "cannot write $token_file"
-	printf '%s\n' "$token_file" # absolute path — the Launcher grants exactly this one file; the expiry stays for the Refresher
+	IFS=$'\t' read -r token mint_expiry <<<"$minted"
+	[ -n "$token" ] && [ -n "$mint_expiry" ] || {
+		mint_error="scm_mint for $scm printed no token TAB expiry"
+		return 1
+	}
+	mint_token_file="$runtime/sessions/$pid/$host.token"
+	(umask 077 && printf '%s\n' "$token" >"$mint_token_file") || {
+		mint_error="cannot write $mint_token_file"
+		return 1
+	}
 }
 
-selftest() { # offline: fixture repos, a fake bw, a fake Recipe, a private runtime dir
-	local fail=0 self="${BASH_SOURCE[0]}" desc repo pid status rt token_file
-	tmp="$(mktemp -d)" # global: the EXIT trap cleans it after this returns
-	trap 'rm -rf "$tmp"' EXIT
+refresher() { # pid, repo, host, expiry — re-mint ten minutes before expiry; a failed re-mint retries every minute
+	# the spawn carries the Host, but every cycle re-derives Host and SCM so a remote may change mid-session
+	local pid="$1" repo="$2" expiry="$4"
+	local runtime="$XDG_RUNTIME_DIR/scm-token"
+	local delay
+	while :; do
+		delay=$((expiry - $(date +%s) - 600))
+		[ "$delay" -ge 1 ] || delay=1 # an expiry inside the margin, as in the selftest, re-mints on the next wake
+		sleep "$delay"
+		while :; do # every wake checks the session dir first, retries included, so a removed session always ends the loop
+			[ -d "$runtime/sessions/$pid" ] || exit 0
+			if ! scm_from_repo "$repo"; then
+				printf 'token: re-mint failed — %s\n' "$scm_reason"
+				sleep 60
+				continue
+			fi
+			if ! mint_token "$scm_host" "$scm" "$pid"; then
+				printf 'token: re-mint failed — %s\n' "$mint_error" # the spawn redirects land this in refresher.log
+				sleep 60
+				continue
+			fi
+			expiry=$mint_expiry
+			break
+		done
+	done
+}
+
+refresher_start() { # pid, repo, host, expiry — spawn the re-mint loop detached from the terminal
+	local pid="$1" repo="$2" host="$3" expiry="$4"
+	local dir="$XDG_RUNTIME_DIR/scm-token/sessions/$pid"
+	# why — stdin from /dev/null and stdout+stderr in the log keep all three off the TTY; nohup outlives the launcher
+	nohup bash "$self" _refresher "$pid" "$repo" "$host" "$expiry" </dev/null >>"$dir/refresher.log" 2>&1 &
+	printf '%s\n' "$!" >"$dir/refresher.pid"
+}
+
+session_start() { # pid, repo-dir — the gate, the Host, the layout, the Recipe mint, the detached Refresher
+	local pid="$1" repo="$2" info value
+	info="$repo/.scratch/projectinfo.md"
+	if [ ! -f "$info" ]; then
+		gate_closed "no token source line — no $info"
+	fi
+	value="$(sed -n 's/^token source:[[:space:]]*//p' "$info" | head -n1)"
+	value="${value%%[[:space:]]*}" # the first word; a trailing — comment is allowed
+	[ "$value" = scm-token ] || gate_closed "token source '${value:-missing}' mints nothing"
+	scm_from_repo "$repo" || gate_closed "$scm_reason"
+	[ -n "${XDG_RUNTIME_DIR:-}" ] || gate_closed "XDG_RUNTIME_DIR is unset"
+	local runtime="$XDG_RUNTIME_DIR/scm-token"
+	if ! mkdir -p "$runtime/secrets" "$runtime/sessions/$pid" 2>/dev/null ||
+		! chmod 0700 "$runtime"; then
+		gate_closed "cannot create $runtime"
+	fi
+	if ! mint_token "$scm_host" "$scm" "$pid"; then
+		mint_failed "$mint_error"
+	fi
+	refresher_start "$pid" "$repo" "$scm_host" "$mint_expiry"
+	printf '%s\n' "$mint_token_file" # absolute path — the Launcher grants exactly this one file
+}
+
+selftest() { # offline: fixture repos, a fake bw, a fake sleep, a fake Recipe, a private runtime dir
+	local fail=0 desc repo pid status rt token_file
+	tmp="$(mktemp -d)"              # global: the EXIT trap cleans it after this returns
+	trap 'reap; rm -rf "$tmp"' EXIT # reap is defined below; by trap time every spawned Refresher has a pid file here
 
 	unset DISPLAY WAYLAND_DISPLAY BW_SESSION # the launch env: headless, stdin not a terminal, no vault session
 	export XDG_RUNTIME_DIR="$tmp/xdg"
@@ -127,6 +204,22 @@ case "\$1 \$2" in
 esac
 EOF
 	chmod +x "$tmp/bin/bw"
+	# the fake sleep keeps the Refresher cases fast: every short wait shrinks to a fraction, and a
+	# far-expiry wait parks until the fixture goes away, so parked refreshers mint nothing and reaping stays exact
+	cat >"$tmp/bin/sleep" <<EOF
+#!/usr/bin/env bash
+PATH="\${PATH#*:}" # the real sleep, not this fake again
+d=\${1:-0}
+if [ "\${d%%.*}" -gt 3600 ]; then
+	while [ -d "$tmp" ]; do
+		sleep 0.1
+	done
+	exit 0
+fi
+printf '%s\n' "sleep \$*" >>"$tmp/sleep-calls"
+exec sleep 0.02
+EOF
+	chmod +x "$tmp/bin/sleep"
 	PATH="$tmp/bin:$PATH"
 
 	# the Recipe seam: SCM_TOKEN_RECIPES points the dispatch at fake Recipes
@@ -206,6 +299,31 @@ EOF
 		}
 	}
 
+	reap() { # kill every Refresher a case left behind, via its pid file
+		local f pid
+		for f in "$XDG_RUNTIME_DIR"/scm-token/sessions/*/refresher.pid; do
+			[ -f "$f" ] || continue
+			IFS= read -r pid <"$f" || continue
+			kill "$pid" 2>/dev/null || true
+		done
+	}
+
+	poll() { # description, command… — rerun the command until it passes, about five seconds at the most
+		desc="$1"
+		shift
+		local i=0
+		while [ "$i" -lt 100 ]; do
+			"$@" && return 0
+			sleep 0.05
+			i=$((i + 1))
+		done
+		echo "selftest: $desc never happened"
+		fail=1
+	}
+
+	token_changed() { [ "$(cat "$1")" != "$2" ]; }
+	gone() { ! kill -0 "$1" 2>/dev/null; }
+
 	fixture noinfo ''
 	fixture none 'token source: none — tracker is scratch'
 	fixture unknown 'token source: TODO(owner) — where GH_TOKEN comes from'
@@ -244,6 +362,7 @@ EOF
 EOF
 
 	open_ok 'first mint fills the cache' "$tmp/ok" 4242
+	reap # the case's Refresher parks on the far expiry; kill it so nothing outlives the case
 	[ "$(cat "$tmp/bw-calls")" = "get item scm-token/github.com" ] || {
 		echo "selftest: the first mint called bw: $(cat "$tmp/bw-calls")"
 		fail=1
@@ -270,7 +389,9 @@ EOF
 	}
 
 	open_ok 'https remote reads the cache' "$tmp/okhttps" 43
+	reap
 	open_ok 'second mint reads the cache' "$tmp/ok" 4243
+	reap
 	[ "$(wc -l <"$tmp/bw-calls")" -eq 1 ] || {
 		echo "selftest: a cached mint called bw again: $(cat "$tmp/bw-calls")"
 		fail=1
@@ -368,6 +489,121 @@ EOF
 		fail=1
 	}
 
+	# --- the Refresher: re-mint before expiry, survive a failed mint, die with the session dir ---
+
+	# per-call tokens expiring at now+2s: the wake margin is already past, so the loop runs flat out
+	# while the fake sleep shrinks its waits; the flag file fails the first mint that sees it and
+	# removes itself, so the retry after it succeeds
+	cat >"$tmp/recipes/github.sh" <<EOF
+scm_mint() {
+	local n
+	n=\$(( \$(cat "$tmp/mint-count" 2>/dev/null || echo 0) + 1 ))
+	printf '%s\n' "\$n" >"$tmp/mint-count"
+	if [ -e "$tmp/mint-fails" ]; then
+		rm -f "$tmp/mint-fails"
+		printf 'failed %s\n' "\$n" >>"$tmp/ref-mints"
+		return 1
+	fi
+	printf 'tok%s\t%s\n' "\$n" "\$(( \$(date +%s) + 2 ))"
+}
+EOF
+	rm -f "$tmp/mint-count" "$tmp/ref-mints" "$tmp/bw-calls" "$tmp/sleep-calls"
+	export BW_SESSION=fakesession # the failed-unlock case unset it
+	cat >"$tmp/item.json" <<'EOF'
+{"notes":"fakesecret","fields":[{"name":"APP_ID","value":"app-123"},{"name":"INSTALLATION_ID","value":"inst-456"}]}
+EOF
+
+	# a short-expiry session: the refresher replaces the token well before the fake expiry
+	status=0
+	bash "$self" session-start 6001 "$tmp/ok" >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 0 ] || {
+		echo "selftest: refresher session-start exited $status"
+		fail=1
+	}
+	[ ! -s "$tmp/err" ] || {
+		echo "selftest: refresher session-start wrote to stderr"
+		fail=1
+	}
+	token6001="$rt/sessions/6001/github.com.token"
+	log6001="$rt/sessions/6001/refresher.log"
+	[ "$(cat "$tmp/out")" = "$token6001" ] || {
+		echo "selftest: refresher session-start printed '$(cat "$tmp/out")'"
+		fail=1
+	}
+	[ -f "$rt/sessions/6001/refresher.pid" ] || {
+		echo "selftest: refresher session-start wrote no refresher.pid"
+		fail=1
+	}
+	[ -f "$log6001" ] || {
+		echo "selftest: refresher session-start wrote no refresher.log"
+		fail=1
+	}
+	rpid6001="$(cat "$rt/sessions/6001/refresher.pid")"
+	# detached: stdin from /dev/null, stdout and stderr in the log
+	[ "$(readlink "/proc/$rpid6001/fd/0")" = /dev/null ] || {
+		echo "selftest: refresher stdin is $(readlink "/proc/$rpid6001/fd/0" 2>/dev/null), not /dev/null"
+		fail=1
+	}
+	[ "$(readlink "/proc/$rpid6001/fd/1")" = "$log6001" ] || {
+		echo "selftest: refresher stdout is $(readlink "/proc/$rpid6001/fd/1" 2>/dev/null), not the log"
+		fail=1
+	}
+	[ "$(readlink "/proc/$rpid6001/fd/2")" = "$log6001" ] || {
+		echo "selftest: refresher stderr is $(readlink "/proc/$rpid6001/fd/2" 2>/dev/null), not the log"
+		fail=1
+	}
+	before="$(cat "$token6001")"
+	poll 'the refresher replaced the token' token_changed "$token6001" "$before"
+	[ "$(stat -c %a "$token6001")" = 600 ] || {
+		echo "selftest: the re-mint left the token file at mode $(stat -c %a "$token6001")"
+		fail=1
+	}
+	reap # one live loop at a time, so the failure flag below lands in the right log
+
+	# a failing re-mint: the old file stays, the log gains the error, the next retry wins
+	status=0
+	bash "$self" session-start 6002 "$tmp/ok" >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 0 ] || {
+		echo "selftest: failing-mint session-start exited $status"
+		fail=1
+	}
+	token6002="$rt/sessions/6002/github.com.token"
+	log6002="$rt/sessions/6002/refresher.log"
+	before="$(cat "$token6002")"
+	touch "$tmp/mint-fails"
+	poll 'the re-mint failure hit the log' grep -q 're-mint failed' "$log6002"
+	poll 'the retry minted a new token' token_changed "$token6002" "$before"
+	grep -q '^failed' "$tmp/ref-mints" || {
+		echo "selftest: the fake Recipe never saw the failure flag"
+		fail=1
+	}
+	grep -qx 'sleep 60' "$tmp/sleep-calls" || {
+		echo "selftest: the failed re-mint did not wait a minute: $(cat "$tmp/sleep-calls" 2>/dev/null)"
+		fail=1
+	}
+	[ "$(cat "$tmp/bw-calls")" = "get item scm-token/github.com" ] || {
+		echo "selftest: a warm-cache re-mint called bw: $(cat "$tmp/bw-calls")"
+		fail=1
+	}
+	reap
+
+	# removing the session dir ends the loop within one wake
+	status=0
+	bash "$self" session-start 6003 "$tmp/ok" >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 0 ] || {
+		echo "selftest: exit-case session-start exited $status"
+		fail=1
+	}
+	rpid6003="$(cat "$rt/sessions/6003/refresher.pid")"
+	kill -0 "$rpid6003" 2>/dev/null || {
+		echo "selftest: the 6003 refresher died before its dir was removed"
+		fail=1
+	}
+	rm -rf "$rt/sessions/6003"
+	poll 'the refresher exited with its session dir' gone "$rpid6003"
+
+	reap # anything still looping dies here and at the EXIT trap
+
 	[ "$fail" -eq 0 ] || {
 		echo "token.sh: selftest failed"
 		exit 1
@@ -379,6 +615,10 @@ case "${1:-}" in
 session-start)
 	[ $# -eq 3 ] || usage
 	session_start "$2" "$3"
+	;;
+_refresher) # internal: the detached re-mint loop spawned by session_start, not in the usage text
+	[ $# -eq 5 ] || usage
+	refresher "$2" "$3" "$4" "$5"
 	;;
 --selftest)
 	[ $# -eq 1 ] || usage
