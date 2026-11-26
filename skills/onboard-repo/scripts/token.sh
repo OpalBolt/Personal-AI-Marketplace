@@ -85,7 +85,8 @@ session_start() { # pid, repo-dir — the gate, the Host, the layout, then the R
 		notes="$(jq -er '.notes | select(length > 0)' <<<"$item" 2>/dev/null)" || mint_failed "bw item scm-token/$host has no notes"
 		fields="$(jq -r '.fields[]? | "\(.name)=\(.value)"' <<<"$item" 2>/dev/null)" ||
 			mint_failed "bw item scm-token/$host has unreadable fields"
-		(umask 077 && printf '%s\n' "$notes" >"$secret" && printf '%s\n' "$fields" >"$params") ||
+		# params first, secret last: the secret is the refill trigger, so a partial write heals on the next mint
+		(umask 077 && printf '%s\n' "$fields" >"$params" && printf '%s\n' "$notes" >"$secret") ||
 			mint_failed "cannot write the secret cache for $host"
 	fi
 	minted="$(scm_mint "$host" "$secret" "$params")" || mint_failed "scm_mint for $scm exited nonzero"
@@ -346,6 +347,12 @@ EOF
 	touch "$tmp/bw-item-fails"
 	fill_fail 'failed bw lookup' "$tmp/ok" 5001
 	rm "$tmp/bw-item-fails"
+
+	# empty notes is a lookup failure too: nothing is written
+	cat >"$tmp/item.json" <<'EOF'
+{"notes":"","fields":[{"name":"APP_ID","value":"app-123"}]}
+EOF
+	fill_fail 'empty notes' "$tmp/ok" 5003
 
 	# no BW_SESSION and a failed unlock leaves nothing behind
 	unset BW_SESSION
