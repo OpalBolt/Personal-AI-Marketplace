@@ -35,8 +35,9 @@ its lane, never runs git, never runs the full test suite.
 _Avoid_: fixer (a fix is the worker re-dispatched with a fix spec)
 
 **Reviewer**:
-Leaf subagent that reviews one slice's diff and confirms the tests. Never edits
-files; findings go back to the worker as a fix spec.
+Leaf subagent that judges one slice in its Worktree, before Merge-back, and
+confirms the tests. Never edits files; findings go back to the worker as a fix
+spec.
 _Avoid_: code-review sub-agent
 
 **Verdict**:
@@ -60,7 +61,7 @@ every in-flight slice. What the scheduler dispatches from.
 _Avoid_: available slices, unlocked slices
 
 **In flight**:
-Dispatched but not yet merged and approved. A slice's worktree lives exactly
+Dispatched but not yet approved and merged. A slice's worktree lives exactly
 this long.
 _Avoid_: running, active slice
 
@@ -71,10 +72,21 @@ One slice's isolation: its own HEAD, index, and tree for trust runs. Removed
 when the slice closes.
 _Avoid_: branch, checkout, clone
 
+**Branch point**:
+The main checkout commit a Worktree branches from. A slice's Evidence diff
+starts there, so main's later commits stay out of it.
+_Avoid_: fixed point, base
+
+**Evidence**:
+The per-slice file holding the trust-command output and the slice's diff from
+its Branch point, built in the Worktree. The reviewer's required reading.
+_Avoid_: report, proof
+
 **Merge-back**:
-The orchestrator moving a worktree's slice commit into the main checkout —
-fast-forward when main never moved, a merge commit when slices interleaved.
-The orchestrator runs all git; workers still never do.
+The orchestrator moving a worktree's slice commits into the main checkout,
+only after the reviewer approves — fast-forward when main never moved, a merge
+commit when slices interleaved. The orchestrator runs all git; workers still
+never do.
 _Avoid_: combining, integrating
 
 **Trip**:
