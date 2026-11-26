@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Scoped, short-lived SCM session tokens: gate, Host, secret cache, Refresher,
-# Recipe dispatch, exit cleanup (spec: .scratch/scm-token/spec.md). Fail closed everywhere:
+# Recipe dispatch, exit cleanup, status (spec: .scratch/scm-token/spec.md). Fail closed everywhere:
 # a closed gate is one line on stderr, nothing on stdout, exit 0 — the launch
 # continues without a session token.
 
@@ -11,7 +11,7 @@ self_dir="${self%/*}"
 [ "$self_dir" != "$self" ] || self_dir=.
 
 usage() {
-	echo "usage: token.sh session-start <pid> <repo-dir> | token.sh session-stop <pid> | token.sh --selftest" >&2
+	echo "usage: token.sh session-start <pid> <repo-dir> | token.sh session-stop <pid> | token.sh status [<pid>] | token.sh --selftest" >&2
 	exit 2
 }
 
@@ -153,6 +153,8 @@ refresher() { # pid, repo, expiry — re-mint ten minutes before expiry; a faile
 				continue
 			fi
 			expiry=$mint_expiry
+			# keep status's time-left fresh: the file session_start wrote, not in the spec layout block
+			(umask 077 && printf '%s\n' "$expiry" >"$runtime/sessions/$pid/expiry")
 			break
 		done
 	done
@@ -185,6 +187,8 @@ session_start() { # pid, repo-dir — the gate, the Host, the layout, the Recipe
 	if ! mint_token "$scm_host" "$scm" "$pid"; then
 		mint_failed "$mint_error"
 	fi
+	# expiry feeds status's time-left: not in the spec layout block, never granted to the sandbox
+	(umask 077 && printf '%s\n' "$mint_expiry" >"$runtime/sessions/$pid/expiry")
 	refresher_start "$pid" "$repo" "$mint_expiry"
 	printf '%s\n' "$mint_token_file" # absolute path — the Launcher grants exactly this one file
 }
@@ -235,6 +239,66 @@ revoke_token() { # token-file — best-effort: skip silently without scm_revoke,
 	declare -F scm_revoke >/dev/null || return 0 # a Recipe without revoke skips silently by design
 	IFS= read -r token <"$file"
 	scm_revoke "$host" "$token" || echo "token: session-stop — scm_revoke for $host failed, the session dir is deleted anyway" >&2
+}
+
+session_status() { # [pid] — Host, time left, Refresher PID, the last re-mint error; never the token value
+	local pid="${1:-}" runtime="${XDG_RUNTIME_DIR:-}/scm-token"
+	local dir f best="" host="-" expiry now left="-" rpid="-" line
+	if [ -n "$pid" ]; then
+		case "$pid" in # a pid is a plain integer, as session-stop: fail closed before any path is built
+		*[!0-9]*)
+			echo "token: status — pid $pid is not a pid" >&2
+			exit 1
+			;;
+		esac
+		dir="$runtime/sessions/$pid"
+	else
+		for f in "$runtime"/sessions/*/; do # the newest dir by mtime: pids are not monotonic
+			[ -d "$f" ] || continue
+			if [ -z "$best" ] || [ "$f" -nt "$best" ]; then
+				best="$f"
+			fi
+		done
+		[ -n "$best" ] || {
+			echo "token: status — no session" >&2
+			exit 1
+		}
+		dir="${best%/}"
+	fi
+	[ -d "$dir" ] || {
+		echo "token: status — no session for pid $pid" >&2
+		exit 1
+	}
+	for f in "$dir"/*.token; do # the file name carries the Host, as session-stop
+		if [ -f "$f" ]; then
+			host="${f##*/}"
+			host="${host%.token}"
+			break
+		fi
+	done
+	if [ -f "$dir/expiry" ] && IFS= read -r expiry <"$dir/expiry"; then
+		case "$expiry" in
+		'' | *[!0-9]*) ;; # an unreadable expiry keeps the dash
+		*)
+			now="$(date +%s)"
+			left=$((expiry - now))
+			[ "$left" -ge 0 ] || left=0 # expired reads 0m
+			left="$((left / 60))m"      # floor minutes
+			;;
+		esac
+	fi
+	if [ -f "$dir/refresher.pid" ] && IFS= read -r rpid <"$dir/refresher.pid" && kill -0 "$rpid" 2>/dev/null; then
+		: # a live refresher keeps its pid
+	else
+		rpid="-" # missing or dead: a dash, never a stale number
+	fi
+	printf 'Host: %s\nTime left: %s\nRefresher PID: %s\n' "$host" "$left" "$rpid"
+	if [ -f "$dir/refresher.log" ]; then # the last failed re-mint, verbatim from the log
+		line="$(grep 're-mint failed' "$dir/refresher.log" | tail -n1 || true)"
+		if [ -n "$line" ]; then
+			printf '%s\n' "$line"
+		fi
+	fi
 }
 
 selftest() { # offline: fixture repos, a fake bw, a fake sleep, a fake Recipe, a private runtime dir
@@ -650,6 +714,33 @@ EOF
 		echo "selftest: the re-mint left the token file at mode $(stat -c %a "$token6001")"
 		fail=1
 	}
+	# status of a live session: the expiry file it reads, Host, minutes left, the live Refresher PID
+	[ -f "$rt/sessions/6001/expiry" ] || {
+		echo "selftest: the live session wrote no expiry file"
+		fail=1
+	}
+	status=0
+	bash "$self" status 6001 >"$tmp/status-6001" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 0 ] || {
+		echo "selftest: status 6001 exited $status"
+		fail=1
+	}
+	[ ! -s "$tmp/err" ] || {
+		echo "selftest: status 6001 wrote to stderr"
+		fail=1
+	}
+	grep -qx 'Host: github.com' "$tmp/status-6001" || {
+		echo "selftest: status 6001 shows no Host: $(cat "$tmp/status-6001")"
+		fail=1
+	}
+	grep -Eqx 'Time left: [0-9]+m' "$tmp/status-6001" || {
+		echo "selftest: status 6001 shows no minutes left: $(cat "$tmp/status-6001")"
+		fail=1
+	}
+	grep -qx "Refresher PID: $rpid6001" "$tmp/status-6001" || {
+		echo "selftest: status 6001 shows no live Refresher PID: $(cat "$tmp/status-6001")"
+		fail=1
+	}
 	reap # one live loop at a time, so the failure flag below lands in the right log
 
 	# a failing re-mint: the failure holds across three wakes, the old file stays until the
@@ -687,6 +778,43 @@ EOF
 	}
 	[ "$(cat "$tmp/bw-calls")" = "get item scm-token/github.com" ] || {
 		echo "selftest: a warm-cache re-mint called bw: $(cat "$tmp/bw-calls")"
+		fail=1
+	}
+	# status during failed re-mints: the LAST error appears verbatim, the refresher still alive
+	status=0
+	bash "$self" status 6002 >"$tmp/status-6002" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 0 ] || {
+		echo "selftest: status 6002 exited $status"
+		fail=1
+	}
+	[ ! -s "$tmp/err" ] || {
+		echo "selftest: status 6002 wrote to stderr"
+		fail=1
+	}
+	rpid6002="$(cat "$rt/sessions/6002/refresher.pid")"
+	grep -qx "Refresher PID: $rpid6002" "$tmp/status-6002" || {
+		echo "selftest: status 6002 shows no live Refresher PID: $(cat "$tmp/status-6002")"
+		fail=1
+	}
+	last_error="$(grep 're-mint failed' "$log6002" | tail -n1)"
+	grep -Fx "$last_error" "$tmp/status-6002" || {
+		echo "selftest: status 6002 lacks the last re-mint error '$last_error': $(cat "$tmp/status-6002")"
+		fail=1
+	}
+
+	# no pid: the newest session dir wins — 6003 is gone, and 6002's refresher is the only live one
+	status=0
+	bash "$self" status >"$tmp/status-newest" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 0 ] || {
+		echo "selftest: status with no pid exited $status"
+		fail=1
+	}
+	[ ! -s "$tmp/err" ] || {
+		echo "selftest: status with no pid wrote to stderr"
+		fail=1
+	}
+	grep -qx "Refresher PID: $rpid6002" "$tmp/status-newest" || {
+		echo "selftest: status with no pid missed the newest session: $(cat "$tmp/status-newest")"
 		fail=1
 	}
 	reap
@@ -803,6 +931,74 @@ EOF
 		fail=1
 	}
 
+	# --- status with no session: one stderr line, exit 1, and a pid that is not a pid ---
+
+	# no runtime dir at all
+	status=0
+	env -u XDG_RUNTIME_DIR bash "$self" status >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 1 ] || {
+		echo "selftest: status with no runtime dir exited $status"
+		fail=1
+	}
+	[ ! -s "$tmp/out" ] || {
+		echo "selftest: status with no runtime dir wrote to stdout"
+		fail=1
+	}
+	[ "$(wc -l <"$tmp/err")" -eq 1 ] || {
+		echo "selftest: status with no runtime dir printed $(wc -l <"$tmp/err") lines on stderr"
+		fail=1
+	}
+
+	# a runtime dir with no session dirs
+	mkdir "$tmp/empty-xdg"
+	status=0
+	XDG_RUNTIME_DIR="$tmp/empty-xdg" bash "$self" status >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 1 ] || {
+		echo "selftest: status with no sessions exited $status"
+		fail=1
+	}
+	[ ! -s "$tmp/out" ] || {
+		echo "selftest: status with no sessions wrote to stdout"
+		fail=1
+	}
+	[ "$(wc -l <"$tmp/err")" -eq 1 ] || {
+		echo "selftest: status with no sessions printed $(wc -l <"$tmp/err") lines on stderr"
+		fail=1
+	}
+
+	# an explicit pid with no session, and a pid that is not a pid: one line, exit 1
+	status=0
+	bash "$self" status 999999 >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 1 ] || {
+		echo "selftest: status 999999 exited $status"
+		fail=1
+	}
+	[ "$(wc -l <"$tmp/err")" -eq 1 ] || {
+		echo "selftest: status 999999 printed $(wc -l <"$tmp/err") lines on stderr"
+		fail=1
+	}
+	status=0
+	bash "$self" status ../../.. >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 1 ] || {
+		echo "selftest: status ../../.. exited $status"
+		fail=1
+	}
+	[ "$(wc -l <"$tmp/err")" -eq 1 ] || {
+		echo "selftest: status ../../.. printed $(wc -l <"$tmp/err") lines on stderr"
+		fail=1
+	}
+	[ -d "$rt" ] || {
+		echo "selftest: status ../../.. removed the runtime dir"
+		fail=1
+	}
+
+	# no status output may ever carry a token value: every captured output, both fake token forms
+	cat "$tmp/status-6001" "$tmp/status-6002" "$tmp/status-newest" >"$tmp/status-all"
+	if grep -Eq 'faketoken|tok[0-9]' "$tmp/status-all"; then
+		echo "selftest: status printed the token value"
+		fail=1
+	fi
+
 	[ "$fail" -eq 0 ] || {
 		echo "token.sh: selftest failed"
 		exit 1
@@ -823,10 +1019,13 @@ session-stop)
 	[ $# -eq 2 ] || usage
 	session_stop "$2"
 	;;
+status)
+	[ $# -le 2 ] || usage
+	session_status "${2:-}"
+	;;
 --selftest)
 	[ $# -eq 1 ] || usage
 	selftest
 	;;
-# status arrives in a later slice; add it as a new case here
 *) usage ;;
 esac
