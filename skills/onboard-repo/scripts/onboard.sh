@@ -99,8 +99,8 @@ onboard() { # repo, tier, tracker, protection — prints the closing report
 			else
 				echo 'paths: none — solo has no worktrees'
 			fi
-			if [ "$tracker" = github ]; then
-				echo 'token source: TODO(owner) — where GH_TOKEN comes from (env or owner-exposed file)'
+			if [ "$tracker" = github ] || [ "$tier" = concurrent ]; then
+				echo 'token source: scm-token'
 			else
 				echo 'token source: none — tracker is scratch'
 			fi
@@ -169,9 +169,13 @@ onboard() { # repo, tier, tracker, protection — prints the closing report
 	fi
 
 	# The token line is the owner's, never rewritten — a mismatch with
-	# the tracker is reported, not fixed.
+	# the tracker or the old placeholder is reported, not fixed. The
+	# gate fails closed on TODO(owner), so every tracker and tier must
+	# report it.
 	token_line="$(grep '^token source:' "$info" || true)"
-	if [ -n "$token_line" ] && [ "$tracker" = github ] && grep -q '^token source: none' <<<"$token_line"; then
+	if grep -q 'TODO(owner)' <<<"$token_line"; then
+		manual+=("token source in .scratch/projectinfo.md is the old TODO(owner) placeholder — the gate fails closed on that value; set none or scm-token by hand")
+	elif [ -n "$token_line" ] && [ "$tracker" = github ] && grep -q '^token source: none' <<<"$token_line"; then
 		manual+=("token source in .scratch/projectinfo.md still says none — tracker github needs a token; edit that line by hand")
 	fi
 
@@ -377,6 +381,7 @@ EOF
 	git -C "$tmp/nine" init -q
 	FAKE_GH_EXIT=1 bash "$HERE/scripts/onboard.sh" -C "$tmp/nine" >"$tmp/nine.out" || fail=1
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/nine" --tier orchestrated >"$tmp/nine-b.out" || fail=1
+	check "orchestrated scratch token source" "$tmp/nine/.scratch/projectinfo.md" '^token source: none'
 	[ ! -e "$tmp/gh-calls" ] || {
 		echo "selftest: scratch solo/orchestrated invoked gh"
 		fail=1
@@ -391,7 +396,7 @@ EOF
 	git -C "$tmp/ten" init -q
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/ten" --tracker github >"$tmp/ten.out" || fail=1
 	check "github tracker auth ok" "$tmp/ten.out" 'gh auth: ok'
-	check "github tracker token source line" "$tmp/ten/.scratch/projectinfo.md" '^token source: TODO'
+	check "github tracker token source line" "$tmp/ten/.scratch/projectinfo.md" '^token source: scm-token$'
 	if grep -q 'GH_TOKEN missing' "$tmp/ten.out"; then
 		echo "selftest: authed gh reported a missing token"
 		fail=1
@@ -405,6 +410,7 @@ EOF
 	mkdir "$tmp/eleven"
 	git -C "$tmp/eleven" init -q
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/eleven" --tier concurrent >"$tmp/eleven.out" || fail=1
+	check "concurrent scratch token source" "$tmp/eleven/.scratch/projectinfo.md" '^token source: scm-token$'
 	if grep -q 'gh auth:' "$tmp/eleven.out"; then
 		echo "selftest: concurrent tier ran the token check at scratch"
 		fail=1
@@ -427,6 +433,33 @@ EOF
 		echo "selftest: accepted protection below concurrent"
 		fail=1
 	fi
+
+	# the old TODO(owner) placeholder survives a rerun untouched and is
+	# reported as a manual step: the gate fails closed on it
+	mkdir "$tmp/fourteen"
+	git -C "$tmp/fourteen" init -q
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/fourteen" >/dev/null || fail=1
+	sed -i 's/^token source:.*/token source: TODO(owner) — where GH_TOKEN comes from (env or owner-exposed file)/' \
+		"$tmp/fourteen/.scratch/projectinfo.md"
+	cp "$tmp/fourteen/.scratch/projectinfo.md" "$tmp/snap14"
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/fourteen" >"$tmp/fourteen.out" || fail=1
+	cmp -s "$tmp/snap14" "$tmp/fourteen/.scratch/projectinfo.md" || {
+		echo "selftest: rerun rewrote the TODO(owner) token line"
+		fail=1
+	}
+	check "TODO(owner) reported" "$tmp/fourteen.out" 'TODO(owner)'
+
+	# a hand-edited token line survives a rerun
+	mkdir "$tmp/fifteen"
+	git -C "$tmp/fifteen" init -q
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/fifteen" >/dev/null || fail=1
+	sed -i 's/^token source:.*/token source: scm-token — my pick/' "$tmp/fifteen/.scratch/projectinfo.md"
+	cp "$tmp/fifteen/.scratch/projectinfo.md" "$tmp/snap15"
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/fifteen" >/dev/null || fail=1
+	cmp -s "$tmp/snap15" "$tmp/fifteen/.scratch/projectinfo.md" || {
+		echo "selftest: rerun rewrote a hand-edited token line"
+		fail=1
+	}
 
 	# no token value may land in any written file
 	if grep -rq --exclude-dir=.git 'gho_FAKELEAKTOKEN' "$tmp/nine" "$tmp/ten" "$tmp/eleven" "$tmp/twelve"; then
