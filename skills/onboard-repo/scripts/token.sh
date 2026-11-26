@@ -108,10 +108,16 @@ mint_token() { # host, scm, pid — the cache fill, the Recipe mint, the session
 		;;
 	esac
 	IFS=$'\t' read -r token mint_expiry <<<"$minted"
-	[ -n "$token" ] && [ -n "$mint_expiry" ] || {
-		mint_error="scm_mint for $scm printed no token TAB expiry"
+	[ -n "$token" ] || {
+		mint_error="scm_mint for $scm printed no token"
 		return 1
 	}
+	case "$mint_expiry" in # an exact integer: a stray CR must not abort the Refresher's arithmetic
+	'' | *[!0-9]*)
+		mint_error="scm_mint for $scm printed expiry '${mint_expiry:-empty}', not an epoch"
+		return 1
+		;;
+	esac
 	mint_token_file="$runtime/sessions/$pid/$host.token"
 	(umask 077 && printf '%s\n' "$token" >"$mint_token_file") || {
 		mint_error="cannot write $mint_token_file"
@@ -119,9 +125,9 @@ mint_token() { # host, scm, pid — the cache fill, the Recipe mint, the session
 	}
 }
 
-refresher() { # pid, repo, host, expiry — re-mint ten minutes before expiry; a failed re-mint retries every minute
-	# the spawn carries the Host, but every cycle re-derives Host and SCM so a remote may change mid-session
-	local pid="$1" repo="$2" expiry="$4"
+refresher() { # pid, repo, expiry — re-mint ten minutes before expiry; a failed re-mint retries every minute
+	# every cycle re-derives Host and SCM so a remote may change mid-session
+	local pid="$1" repo="$2" expiry="$3"
 	local runtime="$XDG_RUNTIME_DIR/scm-token"
 	local delay
 	while :; do
@@ -146,11 +152,11 @@ refresher() { # pid, repo, host, expiry — re-mint ten minutes before expiry; a
 	done
 }
 
-refresher_start() { # pid, repo, host, expiry — spawn the re-mint loop detached from the terminal
-	local pid="$1" repo="$2" host="$3" expiry="$4"
+refresher_start() { # pid, repo, expiry — spawn the re-mint loop detached from the terminal
+	local pid="$1" repo="$2" expiry="$3"
 	local dir="$XDG_RUNTIME_DIR/scm-token/sessions/$pid"
 	# why — stdin from /dev/null and stdout+stderr in the log keep all three off the TTY; nohup outlives the launcher
-	nohup bash "$self" _refresher "$pid" "$repo" "$host" "$expiry" </dev/null >>"$dir/refresher.log" 2>&1 &
+	nohup bash "$self" _refresher "$pid" "$repo" "$expiry" </dev/null >>"$dir/refresher.log" 2>&1 &
 	printf '%s\n' "$!" >"$dir/refresher.pid"
 }
 
@@ -173,7 +179,7 @@ session_start() { # pid, repo-dir — the gate, the Host, the layout, the Recipe
 	if ! mint_token "$scm_host" "$scm" "$pid"; then
 		mint_failed "$mint_error"
 	fi
-	refresher_start "$pid" "$repo" "$scm_host" "$mint_expiry"
+	refresher_start "$pid" "$repo" "$mint_expiry"
 	printf '%s\n' "$mint_token_file" # absolute path — the Launcher grants exactly this one file
 }
 
@@ -322,6 +328,7 @@ EOF
 	}
 
 	token_changed() { [ "$(cat "$1")" != "$2" ]; }
+	log_failures() { [ "$(grep -c 're-mint failed' "$1")" -ge "$2" ]; }
 	gone() { ! kill -0 "$1" 2>/dev/null; }
 
 	fixture noinfo ''
@@ -432,6 +439,7 @@ EOF
 
 	mint_fail 'silent mint' ':'
 	mint_fail 'broken mint' 'return 1'
+	mint_fail 'non-numeric expiry' "printf 'faketoken\\t9999999999\\r'"
 
 	fill_fail() { # description, repo, pid — a failed cache fill: exit 1, one stderr line, no cache, no session file
 		desc="$1" repo="$2" pid="$3"
@@ -492,22 +500,29 @@ EOF
 	# --- the Refresher: re-mint before expiry, survive a failed mint, die with the session dir ---
 
 	# per-call tokens expiring at now+2s: the wake margin is already past, so the loop runs flat out
-	# while the fake sleep shrinks its waits; the flag file fails the first mint that sees it and
-	# removes itself, so the retry after it succeeds
+	# while the fake sleep shrinks its waits; the flag file holds the failure across three sightings
+	# and removes itself on the third, holding that mint until the test releases the retry
 	cat >"$tmp/recipes/github.sh" <<EOF
 scm_mint() {
-	local n
+	local n f
 	n=\$(( \$(cat "$tmp/mint-count" 2>/dev/null || echo 0) + 1 ))
 	printf '%s\n' "\$n" >"$tmp/mint-count"
 	if [ -e "$tmp/mint-fails" ]; then
-		rm -f "$tmp/mint-fails"
+		f=\$(( \$(cat "$tmp/mint-fails" 2>/dev/null || echo 0) + 1 ))
+		printf '%s\n' "\$f" >"$tmp/mint-fails"
 		printf 'failed %s\n' "\$n" >>"$tmp/ref-mints"
+		if [ "\$f" -ge 3 ]; then
+			rm -f "$tmp/mint-fails"
+			while [ ! -e "$tmp/mint-release" ] && [ -d "$tmp" ]; do
+				sleep 0.05
+			done
+		fi
 		return 1
 	fi
 	printf 'tok%s\t%s\n' "\$n" "\$(( \$(date +%s) + 2 ))"
 }
 EOF
-	rm -f "$tmp/mint-count" "$tmp/ref-mints" "$tmp/bw-calls" "$tmp/sleep-calls"
+	rm -f "$tmp/mint-count" "$tmp/ref-mints" "$tmp/bw-calls" "$tmp/sleep-calls" "$tmp/mint-fails" "$tmp/mint-release"
 	export BW_SESSION=fakesession # the failed-unlock case unset it
 	cat >"$tmp/item.json" <<'EOF'
 {"notes":"fakesecret","fields":[{"name":"APP_ID","value":"app-123"},{"name":"INSTALLATION_ID","value":"inst-456"}]}
@@ -560,7 +575,8 @@ EOF
 	}
 	reap # one live loop at a time, so the failure flag below lands in the right log
 
-	# a failing re-mint: the old file stays, the log gains the error, the next retry wins
+	# a failing re-mint: the failure holds across three wakes, the old file stays until the
+	# flag clears, the log gains one error per failure, and the retry after that wins
 	status=0
 	bash "$self" session-start 6002 "$tmp/ok" >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
 	[ "$status" -eq 0 ] || {
@@ -569,12 +585,22 @@ EOF
 	}
 	token6002="$rt/sessions/6002/github.com.token"
 	log6002="$rt/sessions/6002/refresher.log"
-	before="$(cat "$token6002")"
 	touch "$tmp/mint-fails"
-	poll 'the re-mint failure hit the log' grep -q 're-mint failed' "$log6002"
-	poll 'the retry minted a new token' token_changed "$token6002" "$before"
-	grep -q '^failed' "$tmp/ref-mints" || {
-		echo "selftest: the fake Recipe never saw the failure flag"
+	poll 'two re-mint failures hit the log' log_failures "$log6002" 2
+	# the third sighting is held by the fake until the test releases it, so no mint can win here
+	frozen="$(cat "$token6002")"
+	[ "$(cat "$token6002")" = "$frozen" ] || {
+		echo "selftest: the failed re-mint did not keep the old session file"
+		fail=1
+	}
+	touch "$tmp/mint-release"
+	poll 'the retry minted a new token' token_changed "$token6002" "$frozen"
+	[ "$(grep -c 're-mint failed' "$log6002")" -eq 3 ] || {
+		echo "selftest: expected three failures in the log, got $(grep -c 're-mint failed' "$log6002")"
+		fail=1
+	}
+	[ "$(grep -c '^failed' "$tmp/ref-mints")" -eq 3 ] || {
+		echo "selftest: expected three failed mints, got $(grep -c '^failed' "$tmp/ref-mints")"
 		fail=1
 	}
 	grep -qx 'sleep 60' "$tmp/sleep-calls" || {
@@ -617,8 +643,8 @@ session-start)
 	session_start "$2" "$3"
 	;;
 _refresher) # internal: the detached re-mint loop spawned by session_start, not in the usage text
-	[ $# -eq 5 ] || usage
-	refresher "$2" "$3" "$4" "$5"
+	[ $# -eq 4 ] || usage
+	refresher "$2" "$3" "$4"
 	;;
 --selftest)
 	[ $# -eq 1 ] || usage
