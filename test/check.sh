@@ -38,6 +38,7 @@ selftest bash skills/orchestrator/evidence.sh --selftest
 selftest bash skills/setup-pre-commit/scripts/assemble.sh --selftest
 selftest bash skills/onboard-repo/scripts/onboard.sh --selftest # spill: register the new skill's selftest
 selftest bash skills/onboard-repo/scripts/token.sh --selftest
+selftest bash skills/onboard-repo/scripts/recipes/github.sh --selftest
 for f in skills/retro/*/session.py skills/orchestrator/pi/canary.py; do
 	selftest python3 "$f" --selftest
 done
