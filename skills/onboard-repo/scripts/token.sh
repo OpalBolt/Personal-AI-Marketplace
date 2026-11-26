@@ -193,6 +193,12 @@ session_stop() { # pid — kill the Refresher, revoke the session token, delete 
 	# why — exit cleanup is best-effort by contract: nothing-exists is one stderr line with exit 0,
 	# a revoke gap is one stderr line, and the Launcher's exit never fails at cleanup
 	local pid="$1"
+	case "$pid" in # a pid is a plain integer: anything else must never reach rm -rf
+	'' | *[!0-9]*)
+		printf 'token: session-stop — pid %s is not a pid, nothing to clean\n' "$pid" >&2
+		exit 0
+		;;
+	esac
 	local dir="${XDG_RUNTIME_DIR:-}/scm-token/sessions/$pid"
 	if [ ! -d "$dir" ]; then
 		echo "token: session-stop — no session for pid $pid, nothing to clean" >&2
@@ -774,6 +780,26 @@ EOF
 	}
 	[ "$(wc -l <"$tmp/err")" -eq 1 ] || {
 		echo "selftest: session-stop with no runtime dir printed $(wc -l <"$tmp/err") lines on stderr"
+		fail=1
+	}
+
+	# a pid that is not a pid: rejected before anything is looked at, the runtime dir survives
+	status=0
+	bash "$self" session-stop ../../.. >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 0 ] || {
+		echo "selftest: session-stop ../../.. exited $status"
+		fail=1
+	}
+	[ ! -s "$tmp/out" ] || {
+		echo "selftest: session-stop ../../.. wrote to stdout"
+		fail=1
+	}
+	[ "$(wc -l <"$tmp/err")" -eq 1 ] || {
+		echo "selftest: session-stop ../../.. printed $(wc -l <"$tmp/err") lines on stderr"
+		fail=1
+	}
+	[ -d "$rt" ] || {
+		echo "selftest: session-stop ../../.. removed the runtime dir"
 		fail=1
 	}
 
