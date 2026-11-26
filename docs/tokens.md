@@ -5,7 +5,9 @@ Launcher mints it outside the sandbox from a Minting secret in Bitwarden
 and grants the sandbox exactly one file. The Minting secret never enters
 the sandbox, and nothing in this repo prints or stores a Session token.
 The token script (`token.sh`), the github Recipe, and the Launcher
-(`hag`) live in this repo, in `skills/onboard-repo/scripts/`.
+(`hag`) live in this repo, in `scripts/`. The owner puts that directory
+on the PATH — one symlink set into `~/scripts` — so one versioned copy
+serves every repo and no tool config carries its own.
 
 ## The gate
 
@@ -61,9 +63,9 @@ restart.
 
 ## Recipes
 
-A Recipe is one file per SCM, in
-`skills/onboard-repo/scripts/recipes/`. A Recipe defines `scm_mint`,
-which prints the Session token, a tab, and the expiry epoch on one line.
+A Recipe is one file per SCM, in `scripts/recipes/`. A Recipe defines
+`scm_mint`, which prints the Session token, a tab, and the expiry epoch
+on one line.
 It may define `scm_revoke`. The dispatch maps `github.com` to the github
 Recipe. That Recipe mints with the `gh-token` extension
 (`Link-/gh-token`) and revokes with `DELETE /installation/token`,
@@ -101,8 +103,9 @@ one file and cannot walk the tree.
 `hag` starts a coding agent under nono. It calls `session-start` before
 the exec. When that prints a path, it adds the one `--read-file` flag.
 After `nono run` exits, it calls `session-stop`. `hag` came from the
-dotfiles and now lives here beside `token.sh`. The dotfiles keep their
-symlink, and the owner repoints it by hand — one manual step.
+dotfiles and now lives here beside `token.sh`. The owner symlinks
+`scripts/hag` and `scripts/token.sh` into a PATH directory such as
+`~/scripts` — one manual step, one copy.
 `test/check.sh` runs the selftests of the token script, the github
 Recipe, and the Launcher's offline proof.
 
