@@ -1,6 +1,6 @@
-# Tier full — one branch per effort
+# Tier concurrent — one branch per effort
 
-You are committing in a `full` repo, so each new effort gets its own branch.
+You are committing in a `concurrent` repo, so each new effort gets its own branch.
 
 On `main`, start a new branch for the new effort before you commit: `git checkout -b <branch>`.
 Name it from the issue number when the github tracker gave one (`feature/123-jwt-refresh`),
@@ -17,7 +17,7 @@ agent-managed worktree: `git worktree add -b <branch>
 .scratch/worktrees/branches/<branch-dashed>` — the branch name with each
 `/` swapped for `-`. An existing branch works without `-b`. Subagent
 worktrees go under `.scratch/worktrees/subagents/`. Remove a worktree
-when its PR merges.
+when its effort merges.
 
 Never run `checkout` in the main tree while another agent works in it —
 HEAD never flips under another agent. The `checkout -b` above is the

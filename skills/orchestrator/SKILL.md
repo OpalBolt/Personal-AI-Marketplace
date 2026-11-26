@@ -14,9 +14,14 @@ tripped role switches to the fallback model, one-way.
 This skill is the scheduler. It does not plan or slice. A plan arrives
 already sliced (one file per slice) in a topic directory. You consume it.
 
-This skill runs only in a `full` repo. Read the `Workflow:` line in the
-tracked `AGENTS.md` before you start; no line means `solo`. The tier is
-`solo`, `assisted` or missing: refuse — say the tier you found and stop.
+This skill runs only in an `orchestrated` or `concurrent` repo whose line
+says `main open`. Read the `Workflow:` line in the tracked `AGENTS.md`
+before you start; no line means `solo`. The tier is `solo` or missing, or
+the line says `main protected`: refuse — say what you found and stop. At
+`orchestrated`, one effort at a time is this skill's to enforce: refuse
+while another run is in flight — live worktrees under
+`.scratch/worktrees/` from another topic — and the repo is otherwise
+untouched until the run closes.
 
 ## Inputs
 

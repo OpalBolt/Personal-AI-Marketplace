@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Convergent onboarding for tiers solo, assisted and full and trackers
-# scratch and github, per docs/workflow-contract.md: .scratch/, its
+# Convergent onboarding for tiers solo, orchestrated and concurrent and
+# trackers scratch and github, per docs/workflow-contract.md: .scratch/, its
 # .gitignore entry, projectinfo.md, the AGENTS.md Workflow line, and at
-# full the worktree directories. Checks gh auth only when the tracker
-# is github or the tier is full. Reads state, changes only differences,
-# never overwrites user edits, never stores a token, never runs
-# pre-commit or git.
+# concurrent the worktree directories. Checks gh auth only when the
+# tracker is github. Reads state, changes only differences, never
+# overwrites user edits, never stores a token, never runs pre-commit
+# or git.
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -59,9 +59,9 @@ set_line() { # file, prefix, line — exactly one prefix line, equal to line
 	rm -f "$tmp"
 }
 
-onboard() { # repo, tier, tracker — prints the closing report
-	local repo="$1" tier="$2" tracker="$3" stamp
-	local workflow="Workflow: $tier · tracker: $tracker · main open · details: .scratch/projectinfo.md"
+onboard() { # repo, tier, tracker, protection — prints the closing report
+	local repo="$1" tier="$2" tracker="$3" protection="$4" stamp
+	local workflow="Workflow: $tier · tracker: $tracker · main $protection · details: .scratch/projectinfo.md"
 	local r_scratch r_ignore r_info r_agents r_worktrees r_token="" m d paths_line token_line
 	local -a manual=()
 
@@ -92,12 +92,14 @@ onboard() { # repo, tier, tracker — prints the closing report
 			echo 'line is yours to edit.'
 			echo
 			echo 'commands: TODO(owner) — test and lint commands for this repo'
-			if [ "$tier" = full ]; then
+			if [ "$tier" = concurrent ]; then
 				echo 'paths: .scratch/worktrees/ — branch and subagent worktrees'
+			elif [ "$tier" = orchestrated ]; then
+				echo 'paths: .scratch/worktrees/ — orchestrator run worktrees'
 			else
-				echo "paths: none — $tier has no worktrees"
+				echo 'paths: none — solo has no worktrees'
 			fi
-			if [ "$tracker" = github ] || [ "$tier" = full ]; then
+			if [ "$tracker" = github ]; then
 				echo 'token source: TODO(owner) — where GH_TOKEN comes from (env or owner-exposed file)'
 			else
 				echo 'token source: none — tracker is scratch'
@@ -117,10 +119,11 @@ onboard() { # repo, tier, tracker — prints the closing report
 		r_agents=unchanged
 	fi
 
-	# Tier convergence: full needs the worktree dirs; lower tiers need
-	# them gone — rmdir only empties them, a non-empty dir is a manual step.
+	# Tier convergence: concurrent needs the worktree dirs, solo needs
+	# them gone — rmdir only empties them, a non-empty dir is a manual
+	# step. Orchestrated owns its run dirs; onboard leaves them alone.
 	local wt="$repo/.scratch/worktrees"
-	if [ "$tier" = full ]; then
+	if [ "$tier" = concurrent ]; then
 		local -a made=()
 		for d in branches subagents; do
 			[ -d "$wt/$d" ] || made+=("$d/")
@@ -131,6 +134,8 @@ onboard() { # repo, tier, tracker — prints the closing report
 		else
 			r_worktrees="changed (created ${made[*]})"
 		fi
+	elif [ "$tier" = orchestrated ]; then
+		r_worktrees=unchanged
 	else
 		local -a gone=() kept=()
 		for d in branches subagents; do
@@ -157,10 +162,10 @@ onboard() { # repo, tier, tracker — prints the closing report
 	# The paths line is the owner's, never rewritten — a mismatch with the
 	# tier is reported, not fixed.
 	paths_line="$(grep '^paths:' "$info" || true)"
-	if [ -n "$paths_line" ] && [ "$tier" = full ] && ! grep -q '.scratch/worktrees' <<<"$paths_line"; then
-		manual+=("paths in .scratch/projectinfo.md names no worktrees — tier full expects .scratch/worktrees/; edit that line by hand")
-	elif [ -n "$paths_line" ] && [ "$tier" != full ] && grep -q '.scratch/worktrees' <<<"$paths_line"; then
-		manual+=("paths in .scratch/projectinfo.md still names .scratch/worktrees — tier $tier has no worktrees; edit that line by hand")
+	if [ -n "$paths_line" ] && [ "$tier" != solo ] && ! grep -q '.scratch/worktrees' <<<"$paths_line"; then
+		manual+=("paths in .scratch/projectinfo.md names no worktrees — tier $tier expects .scratch/worktrees/; edit that line by hand")
+	elif [ -n "$paths_line" ] && [ "$tier" = solo ] && grep -q '.scratch/worktrees' <<<"$paths_line"; then
+		manual+=("paths in .scratch/projectinfo.md still names .scratch/worktrees — tier solo has no worktrees; edit that line by hand")
 	fi
 
 	# The token line is the owner's, never rewritten — a mismatch with
@@ -170,10 +175,10 @@ onboard() { # repo, tier, tracker — prints the closing report
 		manual+=("token source in .scratch/projectinfo.md still says none — tracker github needs a token; edit that line by hand")
 	fi
 
-	# Token check: only when tracker is github or tier is full. Read
-	# only — a missing or unauthenticated gh is a manual step for the
-	# owner; the run never stores or echoes a token.
-	if [ "$tracker" = github ] || [ "$tier" = full ]; then
+	# Token check: only when the tracker is github. Read only — a
+	# missing or unauthenticated gh is a manual step for the owner; the
+	# run never stores or echoes a token.
+	if [ "$tracker" = github ]; then
 		if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
 			r_token=ok
 		else
@@ -186,7 +191,7 @@ onboard() { # repo, tier, tracker — prints the closing report
 		manual+=("pre-commit install — no commit hook yet (setup-pre-commit, step 2)")
 	fi
 
-	echo "onboard: tier $tier · tracker $tracker"
+	echo "onboard: tier $tier · tracker $tracker · main $protection"
 	echo ".scratch/: $r_scratch"
 	echo ".gitignore: $r_ignore"
 	echo ".scratch/projectinfo.md: $r_info"
@@ -288,37 +293,38 @@ selftest() {
 		fail=1
 	fi
 
-	# 6. solo → full → solo: dirs appear at full, everything survives
+	# 6. solo → concurrent → solo: dirs appear at concurrent, everything
+	# survives
 	mkdir "$tmp/six"
 	git -C "$tmp/six" init -q
 	printf 'Workflow: solo · tracker: scratch · main open · details: .scratch/projectinfo.md\n' >"$tmp/six/AGENTS.md"
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" >/dev/null || fail=1
 	echo 'notes: user-owned line' >>"$tmp/six/.scratch/projectinfo.md"
-	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier full >"$tmp/six-full.out" || fail=1
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier concurrent >"$tmp/six-concurrent.out" || fail=1
 	[ -d "$tmp/six/.scratch/worktrees/branches" ] || {
-		echo "selftest: full created no branches dir"
+		echo "selftest: concurrent created no branches dir"
 		fail=1
 	}
 	[ -d "$tmp/six/.scratch/worktrees/subagents" ] || {
-		echo "selftest: full created no subagents dir"
+		echo "selftest: concurrent created no subagents dir"
 		fail=1
 	}
-	check "full one-liner" "$tmp/six/AGENTS.md" \
-		'^Workflow: full · tracker: scratch · main open · details: \.scratch/projectinfo\.md$'
-	check "stale solo paths flagged at full" "$tmp/six-full.out" 'names no worktrees'
+	check "concurrent one-liner" "$tmp/six/AGENTS.md" \
+		'^Workflow: concurrent · tracker: scratch · main open · details: \.scratch/projectinfo\.md$'
+	check "stale solo paths flagged at concurrent" "$tmp/six-concurrent.out" 'names no worktrees'
 
-	# 7. full again: byte-identical files, report says unchanged
+	# 7. concurrent again: byte-identical files, report says unchanged
 	mkdir "$tmp/snap6"
 	cp "$tmp/six/.gitignore" "$tmp/six/AGENTS.md" "$tmp/snap6/"
 	cp "$tmp/six/.scratch/projectinfo.md" "$tmp/snap6/projectinfo.md"
-	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier full >"$tmp/seven.out" || fail=1
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier concurrent >"$tmp/seven.out" || fail=1
 	for f in .gitignore AGENTS.md .scratch/projectinfo.md; do
 		cmp -s "$tmp/snap6/${f##*/}" "$tmp/six/$f" || {
-			echo "selftest: full rerun rewrote $f"
+			echo "selftest: concurrent rerun rewrote $f"
 			fail=1
 		}
 	done
-	check "full rerun reports unchanged" "$tmp/seven.out" 'unchanged'
+	check "concurrent rerun reports unchanged" "$tmp/seven.out" 'unchanged'
 
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier solo >"$tmp/six-solo.out" || fail=1
 	[ ! -e "$tmp/six/.scratch/worktrees" ] || {
@@ -329,11 +335,11 @@ selftest() {
 		'^Workflow: solo · tracker: scratch · main open · details: \.scratch/projectinfo\.md$'
 	check "user line survives every move" "$tmp/six/.scratch/projectinfo.md" \
 		'^notes: user-owned line$'
-	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier assisted >/dev/null || fail=1
-	check "assisted one-liner" "$tmp/six/AGENTS.md" \
-		'^Workflow: assisted · tracker: scratch · main open · details: \.scratch/projectinfo\.md$'
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/six" --tier orchestrated >/dev/null || fail=1
+	check "orchestrated one-liner" "$tmp/six/AGENTS.md" \
+		'^Workflow: orchestrated · tracker: scratch · main open · details: \.scratch/projectinfo\.md$'
 	[ ! -e "$tmp/six/.scratch/worktrees" ] || {
-		echo "selftest: assisted created worktree dirs"
+		echo "selftest: orchestrated created worktree dirs"
 		fail=1
 	}
 
@@ -341,7 +347,7 @@ selftest() {
 	mkdir "$tmp/eight"
 	git -C "$tmp/eight" init -q
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/eight" >/dev/null || fail=1
-	bash "$HERE/scripts/onboard.sh" -C "$tmp/eight" --tier full >/dev/null || fail=1
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/eight" --tier concurrent >/dev/null || fail=1
 	printf 'keep me\n' >"$tmp/eight/.scratch/worktrees/branches/wip.txt"
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/eight" --tier solo >"$tmp/eight.out" || fail=1
 	check "non-empty dir kept" "$tmp/eight/.scratch/worktrees/branches/wip.txt" 'keep me'
@@ -351,9 +357,9 @@ selftest() {
 		fail=1
 	}
 
-	# 9. the gh token check runs only when the tracker is github or the
-	# tier is full; scratch in solo or assisted never invokes gh. The
-	# fake gh logs every call and prints a token value nothing may leak.
+	# 9. the gh token check runs only when the tracker is github; scratch
+	# never invokes gh in any tier. The fake gh logs every call and
+	# prints a token value nothing may leak.
 	mkdir "$tmp/bin"
 	cat >"$tmp/bin/gh" <<EOF
 #!/usr/bin/env bash
@@ -370,13 +376,13 @@ EOF
 	mkdir "$tmp/nine"
 	git -C "$tmp/nine" init -q
 	FAKE_GH_EXIT=1 bash "$HERE/scripts/onboard.sh" -C "$tmp/nine" >"$tmp/nine.out" || fail=1
-	bash "$HERE/scripts/onboard.sh" -C "$tmp/nine" --tier assisted >"$tmp/nine-b.out" || fail=1
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/nine" --tier orchestrated >"$tmp/nine-b.out" || fail=1
 	[ ! -e "$tmp/gh-calls" ] || {
-		echo "selftest: scratch solo/assisted invoked gh"
+		echo "selftest: scratch solo/orchestrated invoked gh"
 		fail=1
 	}
 	if grep -q 'gh auth:' "$tmp/nine.out" "$tmp/nine-b.out"; then
-		echo "selftest: scratch solo/assisted ran the token check"
+		echo "selftest: scratch solo/orchestrated ran the token check"
 		fail=1
 	fi
 
@@ -395,11 +401,14 @@ EOF
 	FAKE_GH_EXIT=1 bash "$HERE/scripts/onboard.sh" -C "$tmp/ten" --tracker github >"$tmp/ten-fail.out" || fail=1
 	check "failing auth is a manual step" "$tmp/ten-fail.out" 'GH_TOKEN missing'
 
-	# tier full checks gh even with the scratch tracker
+	# tier concurrent never checks gh on the scratch tracker
 	mkdir "$tmp/eleven"
 	git -C "$tmp/eleven" init -q
-	bash "$HERE/scripts/onboard.sh" -C "$tmp/eleven" --tier full >"$tmp/eleven.out" || fail=1
-	check "full tier checks gh at scratch" "$tmp/eleven.out" 'gh auth: ok'
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/eleven" --tier concurrent >"$tmp/eleven.out" || fail=1
+	if grep -q 'gh auth:' "$tmp/eleven.out"; then
+		echo "selftest: concurrent tier ran the token check at scratch"
+		fail=1
+	fi
 
 	# a tracker move to github flags a stale "none" token line
 	mkdir "$tmp/twelve"
@@ -407,6 +416,17 @@ EOF
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/twelve" >/dev/null || fail=1
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/twelve" --tracker github >"$tmp/twelve.out" || fail=1
 	check "stale token line flagged on tracker move" "$tmp/twelve.out" 'still says none'
+
+	# protection: picked at concurrent, refused below it
+	mkdir "$tmp/thirteen"
+	git -C "$tmp/thirteen" init -q
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/thirteen" --tier concurrent --protection protected >/dev/null || fail=1
+	check "protected one-liner" "$tmp/thirteen/AGENTS.md" \
+		'^Workflow: concurrent · tracker: scratch · main protected · details: \.scratch/projectinfo\.md$'
+	if bash "$HERE/scripts/onboard.sh" -C "$tmp/thirteen" --tier solo --protection protected >/dev/null 2>&1; then
+		echo "selftest: accepted protection below concurrent"
+		fail=1
+	fi
 
 	# no token value may land in any written file
 	if grep -rq --exclude-dir=.git 'gho_FAKELEAKTOKEN' "$tmp/nine" "$tmp/ten" "$tmp/eleven" "$tmp/twelve"; then
@@ -423,6 +443,7 @@ EOF
 
 tier=solo
 tracker=scratch
+protection=open
 target=""
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -438,12 +459,16 @@ while [ $# -gt 0 ]; do
 		tracker="${2:?--tracker needs a value}"
 		shift 2
 		;;
+	--protection)
+		protection="${2:?--protection needs a value}"
+		shift 2
+		;;
 	--selftest)
 		selftest
 		exit 0
 		;;
 	-h | --help)
-		echo "usage: onboard.sh -C <repo> [--tier solo|assisted|full] [--tracker scratch|github]"
+		echo "usage: onboard.sh -C <repo> [--tier solo|orchestrated|concurrent] [--tracker scratch|github] [--protection open|protected]"
 		echo "       convergent: a rerun changes nothing and prints a report"
 		exit 0
 		;;
@@ -452,12 +477,19 @@ while [ $# -gt 0 ]; do
 done
 
 case "$tier" in
-solo | assisted | full) ;;
-*) die "unknown tier '$tier' — pick solo, assisted or full" ;;
+solo | orchestrated | concurrent) ;;
+*) die "unknown tier '$tier' — pick solo, orchestrated or concurrent" ;;
 esac
 case "$tracker" in
 scratch | github) ;;
 *) die "unknown tracker '$tracker' — pick scratch or github" ;;
 esac
+case "$protection" in
+open | protected) ;;
+*) die "unknown protection '$protection' — pick open or protected" ;;
+esac
+if [ "$protection" = protected ] && [ "$tier" != concurrent ]; then
+	die "protection protected needs tier concurrent — solo and orchestrated are always main open"
+fi
 
-onboard "${target:-.}" "$tier" "$tracker"
+onboard "${target:-.}" "$tier" "$tracker" "$protection"

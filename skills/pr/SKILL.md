@@ -11,9 +11,10 @@ disable-model-invocation: true
 
 # PR Skill
 
-This skill runs only in a `full` repo. Read the `Workflow:` line in the
-tracked `AGENTS.md` first; no line means `solo`. The tier is not `full`:
-say the tier you found and stop — no PR.
+This skill runs only in a `concurrent` repo with the `github` tracker.
+Read the `Workflow:` line in the tracked `AGENTS.md` first; no line means
+`solo` and `scratch`. The tier is not `concurrent`, or the tracker is not
+`github`: say what you found and stop — no PR.
 
 Open the PR with `gh pr create`. The `gh` token is scoped: write on
 contents, pull-requests and issues — that blocks admin and workflow
