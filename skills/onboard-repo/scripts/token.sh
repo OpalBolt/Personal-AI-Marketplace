@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Scoped, short-lived SCM session tokens: gate, Host, secret cache, Refresher,
-# Recipe dispatch (spec: .scratch/scm-token/spec.md). Fail closed everywhere:
+# Recipe dispatch, exit cleanup (spec: .scratch/scm-token/spec.md). Fail closed everywhere:
 # a closed gate is one line on stderr, nothing on stdout, exit 0 — the launch
 # continues without a session token.
 
@@ -11,7 +11,7 @@ self_dir="${self%/*}"
 [ "$self_dir" != "$self" ] || self_dir=.
 
 usage() {
-	echo "usage: token.sh session-start <pid> <repo-dir> | token.sh --selftest" >&2
+	echo "usage: token.sh session-start <pid> <repo-dir> | token.sh session-stop <pid> | token.sh --selftest" >&2
 	exit 2
 }
 
@@ -41,8 +41,18 @@ host_from_url() { # git remote url → Host hostname, scp and url forms
 	[ -n "$url" ] && printf '%s\n' "$url"
 }
 
-scm_from_repo() { # repo — the one SCM map: sets scm_host, scm and scm_reason, returns 1 when nothing maps
+scm_from_host() { # host — the one SCM map: sets scm and scm_reason, returns 1 when nothing maps
 	# why — one map line per SCM: adding one is a case line here plus a recipes/<scm>.sh file
+	case "$1" in
+	github.com) scm=github ;;
+	*)
+		scm_reason="no Recipe for Host $1"
+		return 1
+		;;
+	esac
+}
+
+scm_from_repo() { # repo — Host from the origin url plus the SCM map: sets scm_host, scm and scm_reason
 	local repo="$1" url
 	scm_reason="no origin remote in $repo"
 	if ! url="$(git -C "$repo" remote get-url origin 2>/dev/null)"; then
@@ -50,11 +60,7 @@ scm_from_repo() { # repo — the one SCM map: sets scm_host, scm and scm_reason,
 	fi
 	scm_reason="no Host in origin url $url"
 	scm_host="$(host_from_url "$url")" || return 1
-	scm_reason="no Recipe for Host $scm_host"
-	case "$scm_host" in
-	github.com) scm=github ;;
-	*) return 1 ;;
-	esac
+	scm_from_host "$scm_host" || return 1
 }
 
 mint_token() { # host, scm, pid — the cache fill, the Recipe mint, the session file write
@@ -181,6 +187,48 @@ session_start() { # pid, repo-dir — the gate, the Host, the layout, the Recipe
 	fi
 	refresher_start "$pid" "$repo" "$mint_expiry"
 	printf '%s\n' "$mint_token_file" # absolute path — the Launcher grants exactly this one file
+}
+
+session_stop() { # pid — kill the Refresher, revoke the session token, delete the session dir
+	# why — exit cleanup is best-effort by contract: nothing-exists is one stderr line with exit 0,
+	# a revoke gap is one stderr line, and the Launcher's exit never fails at cleanup
+	local pid="$1"
+	local dir="${XDG_RUNTIME_DIR:-}/scm-token/sessions/$pid"
+	if [ ! -d "$dir" ]; then
+		echo "token: session-stop — no session for pid $pid, nothing to clean" >&2
+		exit 0
+	fi
+	local f rpid token_file=""
+	if [ -f "$dir/refresher.pid" ] && IFS= read -r rpid <"$dir/refresher.pid" && kill -0 "$rpid" 2>/dev/null; then
+		kill "$rpid" 2>/dev/null || true # a kill that races is harmless: the dir-gone check ends the loop anyway
+	fi
+	for f in "$dir"/*.token; do
+		if [ -f "$f" ]; then # the file name carries the Host, so the stop needs no repo
+			token_file="$f"
+			break
+		fi
+	done
+	if [ -n "$token_file" ]; then
+		revoke_token "$token_file" || true # the revoke must never abort the cleanup
+	fi
+	rm -rf "$dir"
+}
+
+revoke_token() { # token-file — best-effort: skip silently without scm_revoke, one stderr line on any gap
+	local file="$1" host recipes token
+	host="${file##*/}"
+	host="${host%.token}"
+	recipes="${SCM_TOKEN_RECIPES:-$self_dir/recipes}"
+	if ! scm_from_host "$host" || [ ! -f "$recipes/$scm.sh" ]; then
+		echo "token: session-stop — no Recipe for Host $host, skipping the revoke" >&2
+		return 0
+	fi
+	# why — sourced, not executed: scm_revoke runs in this shell where declare -F can see it
+	# shellcheck disable=SC1090 # the Recipe file is picked at runtime by Host
+	. "$recipes/$scm.sh"
+	declare -F scm_revoke >/dev/null || return 0 # a Recipe without revoke skips silently by design
+	IFS= read -r token <"$file"
+	scm_revoke "$host" "$token" || echo "token: session-stop — scm_revoke for $host failed, the session dir is deleted anyway" >&2
 }
 
 selftest() { # offline: fixture repos, a fake bw, a fake sleep, a fake Recipe, a private runtime dir
@@ -330,6 +378,29 @@ EOF
 	token_changed() { [ "$(cat "$1")" != "$2" ]; }
 	log_failures() { [ "$(grep -c 're-mint failed' "$1")" -ge "$2" ]; }
 	gone() { ! kill -0 "$1" 2>/dev/null; }
+
+	stopped() { # description, pid, refresher-pid — a clean stop: exit 0, silent, dir gone, refresher gone
+		desc="$1"
+		status=0
+		bash "$self" session-stop "$2" >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+		[ "$status" -eq 0 ] || {
+			echo "selftest: $desc exited $status"
+			fail=1
+		}
+		[ ! -s "$tmp/out" ] || {
+			echo "selftest: $desc wrote to stdout"
+			fail=1
+		}
+		[ ! -s "$tmp/err" ] || {
+			echo "selftest: $desc wrote to stderr"
+			fail=1
+		}
+		[ ! -e "$rt/sessions/$2" ] || {
+			echo "selftest: $desc left the session dir"
+			fail=1
+		}
+		poll "$desc: the refresher died" gone "$3"
+	}
 
 	fixture noinfo ''
 	fixture none 'token source: none — tracker is scratch'
@@ -631,6 +702,81 @@ EOF
 
 	reap # anything still looping dies here and at the EXIT trap
 
+	# --- session-stop: a live teardown, a Recipe without revoke, idempotence on nothing ---
+
+	# the Recipe mints a far expiry and revokes, so the Refresher parks alive under the fake
+	# sleep: deleting the dir cannot end it, only the kill in session-stop can — a strong check
+	cat >"$tmp/recipes/github.sh" <<EOF
+scm_mint() {
+	printf 'faketoken\t9999999999\n'
+}
+scm_revoke() { # log the revoke call, so the stop asserts host and the exact token content
+	printf '%s\n' "\$1 \$2" >>"$tmp/revoke-args"
+}
+EOF
+	rm -f "$tmp/revoke-args"
+
+	open_ok 'stop-case live session' "$tmp/ok" 7001
+	rpid7001="$(cat "$rt/sessions/7001/refresher.pid")"
+	kill -0 "$rpid7001" 2>/dev/null || {
+		echo "selftest: the 7001 refresher died before session-stop"
+		fail=1
+	}
+	stopped 'session-stop with revoke' 7001 "$rpid7001"
+	[ "$(cat "$tmp/revoke-args")" = "github.com faketoken" ] || {
+		echo "selftest: the revoke recorded '$(cat "$tmp/revoke-args")', not 'github.com faketoken'"
+		fail=1
+	}
+
+	# a Recipe without scm_revoke: the same teardown, silently, with no revoke record
+	cat >"$tmp/recipes/github.sh" <<EOF
+scm_mint() {
+	printf 'faketoken\t9999999999\n'
+}
+EOF
+
+	open_ok 'stop-case no-revoke session' "$tmp/ok" 7002
+	rpid7002="$(cat "$rt/sessions/7002/refresher.pid")"
+	kill -0 "$rpid7002" 2>/dev/null || {
+		echo "selftest: the 7002 refresher died before session-stop"
+		fail=1
+	}
+	stopped 'session-stop without revoke' 7002 "$rpid7002"
+	[ "$(cat "$tmp/revoke-args")" = "github.com faketoken" ] || {
+		echo "selftest: the no-revoke stop changed the revoke log: $(cat "$tmp/revoke-args")"
+		fail=1
+	}
+
+	# nothing left: the second stop, and a stop with no runtime dir at all, are one line, exit 0
+	status=0
+	bash "$self" session-stop 7002 >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 0 ] || {
+		echo "selftest: the second session-stop exited $status"
+		fail=1
+	}
+	[ ! -s "$tmp/out" ] || {
+		echo "selftest: the second session-stop wrote to stdout"
+		fail=1
+	}
+	[ "$(wc -l <"$tmp/err")" -eq 1 ] || {
+		echo "selftest: the second session-stop printed $(wc -l <"$tmp/err") lines on stderr"
+		fail=1
+	}
+	status=0
+	env -u XDG_RUNTIME_DIR bash "$self" session-stop 7003 >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+	[ "$status" -eq 0 ] || {
+		echo "selftest: session-stop with no runtime dir exited $status"
+		fail=1
+	}
+	[ ! -s "$tmp/out" ] || {
+		echo "selftest: session-stop with no runtime dir wrote to stdout"
+		fail=1
+	}
+	[ "$(wc -l <"$tmp/err")" -eq 1 ] || {
+		echo "selftest: session-stop with no runtime dir printed $(wc -l <"$tmp/err") lines on stderr"
+		fail=1
+	}
+
 	[ "$fail" -eq 0 ] || {
 		echo "token.sh: selftest failed"
 		exit 1
@@ -647,10 +793,14 @@ _refresher) # internal: the detached re-mint loop spawned by session_start, not 
 	[ $# -eq 4 ] || usage
 	refresher "$2" "$3" "$4"
 	;;
+session-stop)
+	[ $# -eq 2 ] || usage
+	session_stop "$2"
+	;;
 --selftest)
 	[ $# -eq 1 ] || usage
 	selftest
 	;;
-# session-stop and status arrive in later slices; add them as new cases here
+# status arrives in a later slice; add it as a new case here
 *) usage ;;
 esac
