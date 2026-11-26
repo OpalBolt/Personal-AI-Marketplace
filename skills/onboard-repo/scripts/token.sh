@@ -585,10 +585,11 @@ EOF
 	}
 	token6002="$rt/sessions/6002/github.com.token"
 	log6002="$rt/sessions/6002/refresher.log"
+	# frozen before the first failure: this is the content a failed re-mint must keep
+	frozen="$(cat "$token6002")"
 	touch "$tmp/mint-fails"
 	poll 'two re-mint failures hit the log' log_failures "$log6002" 2
 	# the third sighting is held by the fake until the test releases it, so no mint can win here
-	frozen="$(cat "$token6002")"
 	[ "$(cat "$token6002")" = "$frozen" ] || {
 		echo "selftest: the failed re-mint did not keep the old session file"
 		fail=1
