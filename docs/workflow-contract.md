@@ -14,14 +14,17 @@ The tracked `AGENTS.md` carries exactly one workflow line. It has four
 the details file. For example:
 
 ```text
-Workflow: full · tracker: github · main protected · details: .scratch/projectinfo.md
+Workflow: concurrent · tracker: github · main protected · details: .scratch/projectinfo.md
 ```
 
 Parsing rule: a repo with no line is tier `solo`, tracker `scratch`. That
 is the safe default, so an agent never applies heavy rules by accident.
 Branch protection is the guard on `main`. `main protected` keeps it
 human-gated and lands work through branches. `main open` lets commits
-land on `main` directly.
+land on `main` directly. `solo` and `orchestrated` are always `main
+open` — the orchestrator's merge-back needs it — and the orchestrator
+refuses to run under protection. At `concurrent` the owner picks, and
+the `onboard-repo` skill asks, defaulting to `main open`.
 
 The line is the tracked half of the contract. `.scratch/projectinfo.md`,
 its untracked other half, holds the details. An agent skips that lookup
@@ -40,11 +43,11 @@ holds what changes per machine. Fields:
 
 ## Tiers
 
-| Tier       | What it allows                                                                                   |
-| ---------- | ------------------------------------------------------------------------------------------------ |
-| `solo`     | No subagents. Work and commit on `main`.                                                         |
-| `assisted` | Subagents on disjoint file lanes, all on `main`. Run `git branch --show-current` before commits. |
-| `full`     | Branches, PRs, worktrees and the orchestrator.                                                   |
+| Tier           | What it allows                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| `solo`         | One effort: the main agent's stream with subagents in disjoint file lanes, all on `main`.              |
+| `orchestrated` | One effort at a time. An orchestration run holds the repo exclusively and merges its slices to `main`. |
+| `concurrent`   | Many efforts: one branch each, worktrees, PRs with the `github` tracker, parallel orchestration runs.  |
 
 ## Trackers
 
@@ -62,7 +65,9 @@ Token mechanics for the `github` tracker: see docs/tokens.md.
 ## Changing settings
 
 Tier and tracker are independent. Any tier pairs with any tracker, and
-each moves up or down on its own. The `onboard-repo` skill moves them.
+each moves up or down on its own. Branch protection moves the same
+way — picked at `concurrent`, forced to `main open` below it. The
+`onboard-repo` skill moves them.
 It reads the current state, changes only what differs, and never
 overwrites user edits. Re-running it is safe, because setup is
 convergent.

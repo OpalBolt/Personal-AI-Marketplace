@@ -141,10 +141,24 @@ every harness fact lives in its harness dir. A harness without one uses
 the fallback the skill names.
 _Avoid_: tool dir, platform folder
 
+**Effort**:
+One line of work in a repo — a manual stream or one orchestration run.
+Tiers cap how many efforts may be live at once; the `github` tracker
+files one issue per effort.
+_Avoid_: stream (unqualified), task, project
+
 **Tier**:
-The workflow weight a repo runs at — `solo`, `assisted`, `full` — recorded
-in its `AGENTS.md` Workflow line. Set and moved by the `onboard-repo` skill.
+The concurrency contract a repo runs at — `solo`, `orchestrated`,
+`concurrent` — recorded in its `AGENTS.md` Workflow line. Set and moved by
+the `onboard-repo` skill.
 _Avoid_: level, mode, weight
+
+**Main open** / **Main protected**:
+The Workflow line's branch-protection field. `main open`: commits land
+on `main` directly. `main protected`: main is human-gated — agents land
+work on branches, humans merge. `solo` and `orchestrated` are always
+`main open`; `concurrent` picks, set by the `onboard-repo` skill.
+_Avoid_: protected main, PR-protected
 
 **Tracker**:
 Where a repo's issues live: `scratch` (local `.scratch/` files, the
