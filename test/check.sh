@@ -61,7 +61,7 @@ EOF
 
 	rc=0
 	HAG_NO_MINT='' MINT_DIR="$tmp/run" STOP_LOG="$tmp/stop.log" NONO_LOG="$tmp/nono-mint.log" \
-		PATH="$tmp:$PATH" bash "$tmp/hag" pi </dev/null >/dev/null 2>&1 || rc=$?
+		PATH="$tmp:$PATH" "$tmp/hag" pi </dev/null >/dev/null 2>&1 || rc=$?
 	path=$(grep "^$tmp/run/" "$tmp/nono-mint.log" | head -1) || true
 	pid=$(basename "${path:-x}" .token)
 	n=$(grep -c -- --read-file "$tmp/nono-mint.log" || true)
@@ -89,7 +89,7 @@ EOF
 
 	rc=0
 	HAG_NO_MINT=1 MINT_DIR="$tmp/run" STOP_LOG="$tmp/stop2.log" NONO_LOG="$tmp/nono-silent.log" \
-		PATH="$tmp:$PATH" bash "$tmp/hag" pi </dev/null >/dev/null 2>&1 || rc=$?
+		PATH="$tmp:$PATH" "$tmp/hag" pi </dev/null >/dev/null 2>&1 || rc=$?
 	n=$(grep -c -- --read-file "$tmp/nono-silent.log" || true)
 	[ "$n" -eq 0 ] || {
 		echo "hag proof: a silent token.sh still added --read-file"
