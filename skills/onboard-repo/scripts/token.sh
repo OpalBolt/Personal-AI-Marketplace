@@ -40,6 +40,7 @@ host_from_url() { # git remote url → Host hostname, scp and url forms
 session_start() { # pid, repo-dir — the gate, the Host, the layout, then the Recipe mint
 	local pid="$1" repo="$2" info value url host scm self_dir recipes
 	local secret params minted token expiry token_file
+	local key item notes fields
 	info="$repo/.scratch/projectinfo.md"
 	if [ ! -f "$info" ]; then
 		gate_closed "no token source line — no $info"
@@ -72,7 +73,21 @@ session_start() { # pid, repo-dir — the gate, the Host, the layout, then the R
 	# why — sourced, not executed: scm_mint runs in this shell and returns the minted line
 	# shellcheck disable=SC1090 # the Recipe file is picked at runtime by Host
 	. "$recipes/$scm.sh"
-	[ -f "$secret" ] || mint_failed "no secret file $secret" # slice 03 replaces this branch with the Bitwarden cache fill
+	if [ ! -f "$secret" ]; then # first mint of the day: fill the cache from Bitwarden so one unlock serves the day
+		if [ -n "${BW_SESSION:-}" ]; then
+			key="$BW_SESSION"
+		elif ! key="$(bw unlock --raw 2>/dev/null)" || [ -z "$key" ]; then
+			mint_failed "no BW_SESSION and bw unlock failed"
+		fi
+		if ! item="$(BW_SESSION="$key" bw get item "scm-token/$host" 2>/dev/null)"; then
+			mint_failed "bw lookup scm-token/$host failed"
+		fi
+		notes="$(jq -er '.notes | select(length > 0)' <<<"$item" 2>/dev/null)" || mint_failed "bw item scm-token/$host has no notes"
+		fields="$(jq -r '.fields[]? | "\(.name)=\(.value)"' <<<"$item" 2>/dev/null)" ||
+			mint_failed "bw item scm-token/$host has unreadable fields"
+		(umask 077 && printf '%s\n' "$notes" >"$secret" && printf '%s\n' "$fields" >"$params") ||
+			mint_failed "cannot write the secret cache for $host"
+	fi
 	minted="$(scm_mint "$host" "$secret" "$params")" || mint_failed "scm_mint for $scm exited nonzero"
 	case "$minted" in # the Recipe contract: one line, <token>TAB<expiry epoch>
 	'' | *$'\n'*) mint_failed "scm_mint for $scm printed no single line" ;;
@@ -89,15 +104,26 @@ selftest() { # offline: fixture repos, a fake bw, a fake Recipe, a private runti
 	tmp="$(mktemp -d)" # global: the EXIT trap cleans it after this returns
 	trap 'rm -rf "$tmp"' EXIT
 
-	unset DISPLAY WAYLAND_DISPLAY # the launch env: headless, stdin not a terminal
+	unset DISPLAY WAYLAND_DISPLAY BW_SESSION # the launch env: headless, stdin not a terminal, no vault session
 	export XDG_RUNTIME_DIR="$tmp/xdg"
 	mkdir -p "$XDG_RUNTIME_DIR"
 
-	# any bw call in this slice is a gate bug: the fake leaves a marker, mints nothing
+	# the fake bw is first on PATH, so no case can reach the real vault or the network:
+	# every call is logged, and the flag files steer unlock and lookup failures per case
 	mkdir "$tmp/bin"
 	cat >"$tmp/bin/bw" <<EOF
 #!/usr/bin/env bash
-touch "$tmp/bw-called"
+printf '%s\n' "\$*" >>"$tmp/bw-calls"
+case "\$1 \$2" in
+"unlock --raw")
+	[ -e "$tmp/bw-unlock-fails" ] && exit 1
+	printf 'fakesession\n'
+	;;
+"get item"*)
+	[ -e "$tmp/bw-item-fails" ] && exit 1
+	cat "$tmp/item.json"
+	;;
+esac
 EOF
 	chmod +x "$tmp/bin/bw"
 	PATH="$tmp/bin:$PATH"
@@ -105,8 +131,9 @@ EOF
 	# the Recipe seam: SCM_TOKEN_RECIPES points the dispatch at fake Recipes
 	mkdir "$tmp/recipes"
 	cat >"$tmp/recipes/github.sh" <<EOF
-scm_mint() { # fake Recipe: log the three arguments, mint a fixed token
+scm_mint() { # fake Recipe: log the three arguments and the params it got, mint a fixed token
 	printf '%s\n' "\$1 \$2 \$3" >>"$tmp/mint-args"
+	cp "\$3" "$tmp/mint-params"
 	printf 'faketoken\t9999999999\n'
 }
 EOF
@@ -190,7 +217,7 @@ EOF
 	closed 'missing projectinfo' "$tmp/noinfo"
 	closed 'token source none' "$tmp/none"
 	closed 'unknown token source' "$tmp/unknown"
-	[ ! -e "$tmp/bw-called" ] || {
+	[ ! -e "$tmp/bw-calls" ] || {
 		echo "selftest: a closed gate called bw"
 		fail=1
 	}
@@ -205,17 +232,53 @@ EOF
 		fail=1
 	}
 
-	# the mint reads the secret from disk; slice 03 replaces this with the cache fill
-	mkdir -p "$XDG_RUNTIME_DIR/scm-token/secrets"
-	printf 'fakesecret\n' >"$XDG_RUNTIME_DIR/scm-token/secrets/github.com.secret"
+	# the first mint fills the cache from the fake vault; BW_SESSION is set so nothing prompts
+	rt="$XDG_RUNTIME_DIR/scm-token"
+	secret_file="$rt/secrets/github.com.secret"
+	params_file="$rt/secrets/github.com.params"
+	expect_params="$(printf 'APP_ID=app-123\nINSTALLATION_ID=inst-456')"
+	export BW_SESSION=fakesession
+	cat >"$tmp/item.json" <<'EOF'
+{"notes":"fakesecret","fields":[{"name":"APP_ID","value":"app-123"},{"name":"INSTALLATION_ID","value":"inst-456"}]}
+EOF
 
-	open_ok 'scp remote' "$tmp/ok" 4242
-	open_ok 'https remote' "$tmp/okhttps" 43
-	[ "$(wc -l <"$tmp/mint-args")" -eq 2 ] || {
-		echo "selftest: the fake Recipe was called $(wc -l <"$tmp/mint-args") times, not twice"
+	open_ok 'first mint fills the cache' "$tmp/ok" 4242
+	[ "$(cat "$tmp/bw-calls")" = "get item scm-token/github.com" ] || {
+		echo "selftest: the first mint called bw: $(cat "$tmp/bw-calls")"
 		fail=1
 	}
-	[ "$(head -n1 "$tmp/mint-args")" = "github.com $rt/secrets/github.com.secret $rt/secrets/github.com.params" ] || {
+	[ "$(stat -c %a "$secret_file")" = 600 ] || {
+		echo "selftest: the secret cache is at mode $(stat -c %a "$secret_file")"
+		fail=1
+	}
+	[ "$(cat "$secret_file")" = fakesecret ] || {
+		echo "selftest: the secret cache holds '$(cat "$secret_file")'"
+		fail=1
+	}
+	[ "$(stat -c %a "$params_file")" = 600 ] || {
+		echo "selftest: the params cache is at mode $(stat -c %a "$params_file")"
+		fail=1
+	}
+	[ "$(cat "$params_file")" = "$expect_params" ] || {
+		echo "selftest: the params cache holds '$(cat "$params_file")'"
+		fail=1
+	}
+	[ "$(cat "$tmp/mint-params")" = "$expect_params" ] || {
+		echo "selftest: the Recipe got params '$(cat "$tmp/mint-params")'"
+		fail=1
+	}
+
+	open_ok 'https remote reads the cache' "$tmp/okhttps" 43
+	open_ok 'second mint reads the cache' "$tmp/ok" 4243
+	[ "$(wc -l <"$tmp/bw-calls")" -eq 1 ] || {
+		echo "selftest: a cached mint called bw again: $(cat "$tmp/bw-calls")"
+		fail=1
+	}
+	[ "$(wc -l <"$tmp/mint-args")" -eq 3 ] || {
+		echo "selftest: the fake Recipe was called $(wc -l <"$tmp/mint-args") times, not three"
+		fail=1
+	}
+	[ "$(head -n1 "$tmp/mint-args")" = "github.com $secret_file $params_file" ] || {
 		echo "selftest: the fake Recipe got '$(head -n1 "$tmp/mint-args")'"
 		fail=1
 	}
@@ -247,6 +310,48 @@ EOF
 
 	mint_fail 'silent mint' ':'
 	mint_fail 'broken mint' 'return 1'
+
+	fill_fail() { # description, repo, pid — a failed cache fill: exit 1, one stderr line, no cache, no session file
+		desc="$1" repo="$2" pid="$3"
+		status=0
+		bash "$self" session-start "$pid" "$repo" >"$tmp/out" 2>"$tmp/err" </dev/null || status=$?
+		[ "$status" -eq 1 ] || {
+			echo "selftest: $desc exited $status"
+			fail=1
+		}
+		[ ! -s "$tmp/out" ] || {
+			echo "selftest: $desc wrote to stdout"
+			fail=1
+		}
+		[ "$(wc -l <"$tmp/err")" -eq 1 ] || {
+			echo "selftest: $desc printed $(wc -l <"$tmp/err") lines on stderr"
+			fail=1
+		}
+		[ ! -e "$rt/secrets/github.com.secret" ] || {
+			echo "selftest: $desc left a secret file"
+			fail=1
+		}
+		[ ! -e "$rt/secrets/github.com.params" ] || {
+			echo "selftest: $desc left a params file"
+			fail=1
+		}
+		[ ! -e "$rt/sessions/$pid/github.com.token" ] || {
+			echo "selftest: $desc left a session file"
+			fail=1
+		}
+	}
+
+	# a failed lookup leaves nothing behind
+	rm -f "$secret_file" "$params_file"
+	touch "$tmp/bw-item-fails"
+	fill_fail 'failed bw lookup' "$tmp/ok" 5001
+	rm "$tmp/bw-item-fails"
+
+	# no BW_SESSION and a failed unlock leaves nothing behind
+	unset BW_SESSION
+	touch "$tmp/bw-unlock-fails"
+	fill_fail 'failed unlock' "$tmp/ok" 5002
+	rm "$tmp/bw-unlock-fails"
 
 	fixture unknownhost 'token source: scm-token'
 	git -C "$tmp/unknownhost" remote add origin git@git.example.org:owner/repo.git
