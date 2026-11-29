@@ -6,9 +6,9 @@ disjoint file lanes — and work lands on `main`.
 - Split the effort so every subagent owns disjoint files — never two
   agents editing the same file.
 - Work and commit on `main` — there is no branch step.
-- Run `git branch --show-current` before every commit and confirm it
-  prints `main` — a stray branch means work went somewhere no one is
-  watching.
+- Commit on the branch the tree is on. When
+  `git branch --show-current` prints something other than `main`, name the
+  branch in your reply — no stop, no branch step.
 - No issue-number step: commit messages carry no issue reference.
 - The orchestrator refuses to run here.
 

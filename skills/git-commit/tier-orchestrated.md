@@ -5,7 +5,6 @@ agent's stream — subagents in disjoint file lanes, all committing on `main` �
 orchestration run holding the repo exclusively.
 
 While an orchestration run is in flight, do not commit: the orchestrator owns `main` until
-the run closes, merging each slice back itself. With no run in flight, run
-`git branch --show-current` before every commit and confirm it says `main`. If it does not,
-stop and reconcile with the orchestrator or owner before committing: a lane that drifted
-off `main` mixes two efforts into one history.
+the run closes, merging each slice back itself. With no run in flight, commit on the branch
+the tree is on — normally `main`, since there is no branch step. If it is not `main`, name the
+branch in your reply rather than stopping to ask.
