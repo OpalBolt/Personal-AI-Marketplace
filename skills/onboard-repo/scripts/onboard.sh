@@ -62,7 +62,7 @@ set_line() { # file, prefix, line — exactly one prefix line, equal to line
 onboard() { # repo, tier, tracker, protection — prints the closing report
 	local repo="$1" tier="$2" tracker="$3" protection="$4" stamp
 	local workflow="Workflow: $tier · tracker: $tracker · main $protection · details: .scratch/projectinfo.md"
-	local r_scratch r_ignore r_info r_agents r_worktrees r_token="" m d paths_line token_line
+	local r_scratch r_ignore r_info r_agents r_worktrees m d paths_line token_line
 	local -a manual=()
 
 	[ -d "$repo" ] || die "$repo is not a directory"
@@ -100,7 +100,7 @@ onboard() { # repo, tier, tracker, protection — prints the closing report
 				echo 'paths: none — solo has no worktrees'
 			fi
 			if [ "$tracker" = github ] || [ "$tier" = concurrent ]; then
-				echo 'token source: scm-token'
+				echo 'token source: permint'
 			else
 				echo 'token source: none — tracker is scratch'
 			fi
@@ -174,21 +174,9 @@ onboard() { # repo, tier, tracker, protection — prints the closing report
 	# report it.
 	token_line="$(grep '^token source:' "$info" || true)"
 	if grep -q 'TODO(owner)' <<<"$token_line"; then
-		manual+=("token source in .scratch/projectinfo.md is the old TODO(owner) placeholder — the gate fails closed on that value; set none or scm-token by hand")
+		manual+=("token source in .scratch/projectinfo.md is the old TODO(owner) placeholder — the gate fails closed on that value; set none or permint by hand")
 	elif [ -n "$token_line" ] && [ "$tracker" = github ] && grep -q '^token source: none' <<<"$token_line"; then
-		manual+=("token source in .scratch/projectinfo.md still says none — tracker github needs a token; edit that line by hand")
-	fi
-
-	# Token check: only when the tracker is github. Read only — a
-	# missing or unauthenticated gh is a manual step for the owner; the
-	# run never stores or echoes a token.
-	if [ "$tracker" = github ]; then
-		if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-			r_token=ok
-		else
-			r_token=missing
-			manual+=("GH_TOKEN missing — mint a scoped token outside the sandbox and pass it in")
-		fi
+		manual+=("token source in .scratch/projectinfo.md still says none — tracker github needs a Session; edit that line by hand")
 	fi
 
 	if [ ! -e "$repo/.git/hooks/pre-commit" ]; then
@@ -201,9 +189,6 @@ onboard() { # repo, tier, tracker, protection — prints the closing report
 	echo ".scratch/projectinfo.md: $r_info"
 	echo "AGENTS.md: $r_agents"
 	echo "worktrees: $r_worktrees"
-	if [ -n "$r_token" ]; then
-		echo "gh auth: $r_token"
-	fi
 	if [ "${#manual[@]}" -eq 0 ]; then
 		echo "manual: none"
 	else
@@ -361,60 +346,25 @@ selftest() {
 		fail=1
 	}
 
-	# 9. the gh token check runs only when the tracker is github; scratch
-	# never invokes gh in any tier. The fake gh logs every call and
-	# prints a token value nothing may leak.
-	mkdir "$tmp/bin"
-	cat >"$tmp/bin/gh" <<EOF
-#!/usr/bin/env bash
-printf 'called\n' >>"$tmp/gh-calls"
-echo 'gho_FAKELEAKTOKEN0000000000000000' # a token value gh might print
-if [ "\${FAKE_GH_EXIT:-0}" -ne 0 ]; then
-	echo "fake gh: staged auth failure" >&2
-fi
-exit "\${FAKE_GH_EXIT:-0}"
-EOF
-	chmod +x "$tmp/bin/gh"
-	PATH="$tmp/bin:$PATH"
-
+	# 9. the token source line follows the tracker and the tier, and no
+	# credential check runs — permint owns credentials.
 	mkdir "$tmp/nine"
 	git -C "$tmp/nine" init -q
-	FAKE_GH_EXIT=1 bash "$HERE/scripts/onboard.sh" -C "$tmp/nine" >"$tmp/nine.out" || fail=1
+	bash "$HERE/scripts/onboard.sh" -C "$tmp/nine" >"$tmp/nine.out" || fail=1
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/nine" --tier orchestrated >"$tmp/nine-b.out" || fail=1
 	check "orchestrated scratch token source" "$tmp/nine/.scratch/projectinfo.md" '^token source: none'
-	[ ! -e "$tmp/gh-calls" ] || {
-		echo "selftest: scratch solo/orchestrated invoked gh"
-		fail=1
-	}
-	if grep -q 'gh auth:' "$tmp/nine.out" "$tmp/nine-b.out"; then
-		echo "selftest: scratch solo/orchestrated ran the token check"
-		fail=1
-	fi
 
-	# tracker github, solo tier: the check runs; a good auth stays quiet
+	# tracker github, solo tier: the line turns permint on
 	mkdir "$tmp/ten"
 	git -C "$tmp/ten" init -q
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/ten" --tracker github >"$tmp/ten.out" || fail=1
-	check "github tracker auth ok" "$tmp/ten.out" 'gh auth: ok'
-	check "github tracker token source line" "$tmp/ten/.scratch/projectinfo.md" '^token source: scm-token$'
-	if grep -q 'GH_TOKEN missing' "$tmp/ten.out"; then
-		echo "selftest: authed gh reported a missing token"
-		fail=1
-	fi
+	check "github tracker token source line" "$tmp/ten/.scratch/projectinfo.md" '^token source: permint$'
 
-	# a failing auth is a manual step in the report
-	FAKE_GH_EXIT=1 bash "$HERE/scripts/onboard.sh" -C "$tmp/ten" --tracker github >"$tmp/ten-fail.out" || fail=1
-	check "failing auth is a manual step" "$tmp/ten-fail.out" 'GH_TOKEN missing'
-
-	# tier concurrent never checks gh on the scratch tracker
+	# tier concurrent turns it on for the scratch tracker too, for PRs
 	mkdir "$tmp/eleven"
 	git -C "$tmp/eleven" init -q
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/eleven" --tier concurrent >"$tmp/eleven.out" || fail=1
-	check "concurrent scratch token source" "$tmp/eleven/.scratch/projectinfo.md" '^token source: scm-token$'
-	if grep -q 'gh auth:' "$tmp/eleven.out"; then
-		echo "selftest: concurrent tier ran the token check at scratch"
-		fail=1
-	fi
+	check "concurrent scratch token source" "$tmp/eleven/.scratch/projectinfo.md" '^token source: permint$'
 
 	# a tracker move to github flags a stale "none" token line
 	mkdir "$tmp/twelve"
@@ -439,7 +389,7 @@ EOF
 	mkdir "$tmp/fourteen"
 	git -C "$tmp/fourteen" init -q
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/fourteen" >/dev/null || fail=1
-	sed -i 's/^token source:.*/token source: TODO(owner) — where GH_TOKEN comes from (env or owner-exposed file)/' \
+	sed -i 's/^token source:.*/token source: TODO(owner) — none or permint/' \
 		"$tmp/fourteen/.scratch/projectinfo.md"
 	cp "$tmp/fourteen/.scratch/projectinfo.md" "$tmp/snap14"
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/fourteen" >"$tmp/fourteen.out" || fail=1
@@ -453,19 +403,13 @@ EOF
 	mkdir "$tmp/fifteen"
 	git -C "$tmp/fifteen" init -q
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/fifteen" >/dev/null || fail=1
-	sed -i 's/^token source:.*/token source: scm-token — my pick/' "$tmp/fifteen/.scratch/projectinfo.md"
+	sed -i 's/^token source:.*/token source: permint — my pick/' "$tmp/fifteen/.scratch/projectinfo.md"
 	cp "$tmp/fifteen/.scratch/projectinfo.md" "$tmp/snap15"
 	bash "$HERE/scripts/onboard.sh" -C "$tmp/fifteen" >/dev/null || fail=1
 	cmp -s "$tmp/snap15" "$tmp/fifteen/.scratch/projectinfo.md" || {
 		echo "selftest: rerun rewrote a hand-edited token line"
 		fail=1
 	}
-
-	# no token value may land in any written file
-	if grep -rq --exclude-dir=.git 'gho_FAKELEAKTOKEN' "$tmp/nine" "$tmp/ten" "$tmp/eleven" "$tmp/twelve"; then
-		echo "selftest: a token value leaked into a file"
-		fail=1
-	fi
 
 	[ "$fail" -eq 0 ] || {
 		echo "onboard.sh: selftest failed"

@@ -38,9 +38,9 @@ holds what changes per machine. Fields:
 
 - **commands** — test and lint, how the repo checks itself
 - **paths** — where worktrees live
-- **token source** — `none` (the default) mints nothing. `scm-token`
-  makes the Launcher mint a Session token outside the sandbox and grant
-  one file (docs/tokens.md)
+- **token source** — `none` (the default) opens no Session. `permint`
+  makes the Launcher open a permint Session for the repo before the
+  sandbox starts (the `permint` skill)
 - **skill-version** — the stamp of the skill that wrote the file
 
 ## Tiers
@@ -55,13 +55,14 @@ holds what changes per machine. Fields:
 
 Two trackers, chosen per repo. `scratch` is the default: planning and
 slicing stay in `.scratch/` inside the repo, and nothing leaves it.
-`github` is opt-in and needs a Session token in any tier.
+`github` is opt-in and needs credentials in any tier — a permint Session
+supplies them.
 
 With `github`, agents create, refine and comment on issues. They never
 close or delete one. Humans merge. `main` stays human-gated: agents
 never merge a PR and never change repo settings.
 
-Token mechanics for the `github` tracker: see docs/tokens.md.
+Token mechanics for the `github` tracker: see the `permint` skill.
 
 ## Changing settings
 

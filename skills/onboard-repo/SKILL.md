@@ -14,8 +14,7 @@ move up or down is the same convergent run. It then hands off to the
 setup-pre-commit skill. Setup is convergent — it reads the repo's
 state, changes only differences, and never overwrites user edits — so
 re-running is always safe. It ends with a report: changed, unchanged,
-and the manual steps the owner must run by hand — a missing GitHub
-token among them.
+and the manual steps the owner must run by hand.
 
 Load `tier-<tier>.md` and `tracker-<tracker>.md` from this skill's dir,
 where the names come from the repo's Workflow line; no line →
@@ -50,9 +49,7 @@ Run `bash <this skill's dir>/scripts/onboard.sh -C <repo> --tier
 <tier> --tracker <tracker> [--protection open|protected]`. Pass
 `--protection` only at `concurrent`; the script refuses it below and
 always writes `main open` there. It writes the files, never runs
-pre-commit, and never runs git. It checks the token with `gh auth
-status` only when the tracker is `github`; a missing token becomes a
-manual step, and no token is ever stored.
+pre-commit, and never runs git. No credential is ever stored.
 
 ### 4. Set up pre-commit
 

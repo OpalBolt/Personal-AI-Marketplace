@@ -200,44 +200,19 @@ _Avoid_: rich TUI, interactive mode
 
 ## Tokens
 
-**Minting secret**:
-The long-lived credential that mints session tokens: a GitHub App private
-key, or the equivalent on another SCM. Lives in Bitwarden
-and never enters the sandbox.
-_Avoid_: PEM, app key, master key
-
-**Session token**:
-The short-lived token minted from a minting secret and handed to the
-sandbox. The only token an agent ever sees.
-_Avoid_: token (unqualified), access token, PAT
-
-**Refresher**:
-The owner-side loop that re-mints the session token before it expires. It
-runs outside the sandbox for as long as a session needs a token.
-_Avoid_: token loop, daemon, watcher
-
-**SCM**:
-The kind of git hosting platform a repo lives on: GitHub, GitLab or Forgejo.
-It picks the recipe.
-_Avoid_: forge, platform, provider
-
-**Host**:
-The SCM instance a remote points at, named by hostname (`github.com`,
-`git.example.org`). One SCM has many hosts.
-_Avoid_: server, origin, instance
-
-**Recipe**:
-The per-SCM piece of `token.sh`: one file that knows how that platform
-mints and revokes a session token. One recipe per SCM.
-_Avoid_: plugin, driver, adapter
-
 **Token source**:
-The `projectinfo` line that decides whether the Launcher mints: `none` (the
-default) or `scm-token`. Any other value fails closed, so there is no mint.
+The `projectinfo` line that decides whether the Launcher opens a permint
+Session: `none` (the default) or `permint`. Any other value fails closed, so
+no Session opens.
 _Avoid_: token provider, credential source
 
-**Launcher**:
-The owner-side command that starts a coding agent under nono for a repo:
-`hag`, tracked in this repo. It mints before the agent starts. The agent never
-runs it.
-_Avoid_: wrapper, start script
+**Session**:
+A permint Session: one repo's short-lived GitHub credentials, opened by the
+Launcher before the sandbox starts and stopped after it exits. The `permint`
+skill is how an agent inside it gets a token.
+_Avoid_: token session, grant
+
+**Fetch**:
+The one moment a Session token crosses into the sandbox: `permint token`
+prints a fresh one on stdout. Nothing to read on disk, and nothing kept.
+_Avoid_: mint, refresh
