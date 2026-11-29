@@ -68,6 +68,7 @@ When a session dies mid-move and no artifact covers the work yet, `/handoff` com
 | `markdown-writer`    | Write prose that reads human                                                        |
 | `writing-for-agents` | Author skills; write or regenerate a project's `AGENTS.md`                          |
 | `/setup-pre-commit`  | Install commit hooks: language-aware lint and format, tests on push, gitleaks scan  |
+| `permint`            | Give a sandboxed session GitHub credentials: push, `gh`, raw API calls              |
 
 ## Where things live
 
