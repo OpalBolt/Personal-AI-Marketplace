@@ -7,7 +7,7 @@
         files: \.tf$
       - id: terraform-validate
         name: terraform validate
-        entry: terraform validate
+        entry: env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null terraform validate
         language: system
         pass_filenames: false
         always_run: true

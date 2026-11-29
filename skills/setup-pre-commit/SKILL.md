@@ -36,6 +36,20 @@ The commit stage runs staged-only formatters and fast linters plus a staged secr
 | terraform  | `terraform`                                             |
 | gitleaks   | `gitleaks`                                              |
 
+## The push stage is hermetic
+
+Every `pre-push` entry carries
+`env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null`. A push-stage hook
+must not pass on config it did not create. A developer's `~/.gitconfig`
+supplies a commit identity, credential helpers and `url.*.insteadOf`
+rewrites, so a suite can pass on the machine that has them and fail where
+they are missing. A test that needs git config writes its own, in a
+temporary `HOME`.
+
+The limit: a repo that fetches private dependencies through a rewrite or a
+credential helper in the developer's config now fails at push. Put the
+rewrite in the repo's config, not in a home directory.
+
 ## Steps
 
 ### 1. Assemble

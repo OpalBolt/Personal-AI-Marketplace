@@ -10,7 +10,7 @@
         stages: [pre-commit]
       - id: gitleaks-history
         name: gitleaks (full history)
-        entry: gitleaks git --redact
+        entry: env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null gitleaks git --redact
         language: system
         pass_filenames: false
         stages: [pre-push]

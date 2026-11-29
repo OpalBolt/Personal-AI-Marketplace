@@ -9,14 +9,14 @@
         exclude: (^|/)vendor/
       - id: go-vet
         name: go vet
-        entry: go vet ./...
+        entry: env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null go vet ./...
         language: system
         pass_filenames: false
         always_run: true
         stages: [pre-push]
       - id: go-test
         name: go test
-        entry: go test ./...
+        entry: env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null go test ./...
         language: system
         pass_filenames: false
         always_run: true

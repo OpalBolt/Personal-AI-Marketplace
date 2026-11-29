@@ -2,7 +2,7 @@
     hooks:
       - id: tsc
         name: tsc --noEmit
-        entry: node_modules/.bin/tsc --noEmit
+        entry: env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null node_modules/.bin/tsc --noEmit
         language: system
         pass_filenames: false
         always_run: true

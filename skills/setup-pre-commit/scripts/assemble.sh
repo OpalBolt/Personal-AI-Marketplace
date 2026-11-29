@@ -201,8 +201,17 @@ selftest() {
 	git -C "$tmp/go" init -q
 	bash "$HERE/scripts/assemble.sh" -C "$tmp/go" >/dev/null || fail=1
 	check "go hooks" "$tmp/go/.pre-commit-config.yaml" "gofmt -w"
-	check "python declared deps" "$tmp/go/.pre-commit-config.yaml" "entry: mypy"
+	check "python declared deps" "$tmp/go/.pre-commit-config.yaml" \
+		"entry: env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null mypy"
 	check "pytest pushed" "$tmp/go/.pre-commit-config.yaml" "python3 -m pytest"
+	# every pre-push hook carries the hermetic git env, none elsewhere
+	hermetic=$(grep -c 'entry: env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null' \
+		"$tmp/go/.pre-commit-config.yaml" || true)
+	pushed=$(grep -c 'stages: \[pre-push\]' "$tmp/go/.pre-commit-config.yaml" || true)
+	if [ "$hermetic" != "$pushed" ]; then
+		echo "selftest: $hermetic hermetic entries for $pushed pre-push hooks"
+		fail=1
+	fi
 	check "no prettier without ts/md" "$tmp/go/.pre-commit-config.yaml" '!prettier'
 	check "nothing is fetched" "$tmp/go/.pre-commit-config.yaml" '!http'
 	if [ -e "$tmp/go/.pre-commit-hooks" ]; then

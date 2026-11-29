@@ -2,7 +2,7 @@
     hooks:
       - id: mypy
         name: mypy
-        entry: mypy
+        entry: env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null mypy
         language: system
         pass_filenames: false
         always_run: true
