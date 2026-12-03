@@ -35,7 +35,7 @@ cmd_new() {
 	fi
 	branch="wt-$topic-$runid-$slice"
 	wt="$root/$topic-$runid/$slice"
-	git -C "$repo" worktree add -b "$branch" "$wt" >/dev/null
+	git -C "$repo" worktree add -q -b "$branch" "$wt" >/dev/null
 	echo "$wt"
 }
 
@@ -158,6 +158,16 @@ selftest() {
 	a=$("$0" new "$fx" dup same)
 	b=$("$0" new "$fx" dup same)
 	[ "$a" != "$b" ] || die "selftest: run-id collision ($a)"
+
+	# new must stay silent on stderr
+	err=$("$0" new "$fx" quiet alpha 2>&1 >/dev/null)
+	[ -z "$err" ] || die "selftest: new wrote to stderr: $err"
+
+	# an explicit run-id puts both slices under the same <topic>-<run-id> dir
+	c=$("$0" new "$fx" pair s1 rid)
+	d=$("$0" new "$fx" pair s2 rid)
+	[ "$(dirname "$c")" = "$(dirname "$d")" ] || die "selftest: explicit run-id split slices ($c, $d)"
+	[ "$(basename "$(dirname "$c")")" = pair-rid ] || die "selftest: explicit run-id dir name wrong ($c)"
 
 	# clean drops worktree+branch; prune drops the emptied run-id dir but
 	# keeps the one still holding a registered worktree
