@@ -1,6 +1,6 @@
 ---
 name: permint
-description: Use when a sandboxed session needs GitHub credentials — a git push, a gh call, a GH_TOKEN need — and PERMINT_GRANT is in the environment.
+description: Use when a sandboxed session needs GitHub credentials — a git push, a gh call, a GH_TOKEN need — or a Fetch fails.
 ---
 
 # permint: GitHub credentials for this sandboxed session
@@ -32,11 +32,20 @@ it on stdout, fresh at each call.
 
 3. **A failed Fetch is one loud line.** Flag that line to the operator and
    stop — the job is done when the operator has it, not when a retry
-   succeeds. Do not loop, do not work around.
+   succeeds. Do not loop, do not work around. Two lines carry the fix:
+   - `PERMINT_GRANT is unset, no Grant to connect to` — this launch is
+     tokenless: no Session was opened for it. Usual cause: Bitwarden
+     not logged in at launch. The operator logs in and relaunches — the
+     fix is a relaunch, not a sandbox change.
+   - `Bitwarden cache expired — run permint login` — the operator runs
+     `permint login` on the host; the next Fetch mints a fresh one.
 
 ## Reference
 
-- `permint status` — Session state: time left on the token, mint count.
+- `permint status` — host-side, for the operator: time left on the
+  token, mint count. In the sandbox it fails on `sessions/` by design:
+  the Grant is one socket, never that directory. A denial there is the
+  contract at work, not a fault to remediate.
 - **`gh` config**: leave `GH_CONFIG_DIR` as the Launcher set it. It
   points `gh` at a scratch dir on purpose — `~/.config/gh` holds the
   host's own login and stays out of reach.
